@@ -76,6 +76,48 @@ def tokenize_word_by_word(
     return ids, ranges
 
 
+def _sliding_windows(n_tokens: int, window: int, stride: int):
+    """Partition ``[0, n_tokens)`` into scored spans, each backed by a <=``window`` slice.
+
+    Yields ``(win_start, win_end, keep_start, keep_end)``: the model is run on the
+    token slice ``[win_start, win_end)`` (re-indexed to positions
+    ``0 .. win_end-win_start-1``, since the model only has ``window`` position
+    embeddings), and positions ``[keep_start, keep_end)`` are "owned" by this
+    window, i.e. their per-position measures are read out here.
+
+    The first window owns everything it covers; each later window advances by
+    ``stride`` and owns only its newly revealed tail. Every global position is
+    therefore scored exactly once, in the window that gives it the most left
+    context: an interior scored position carries at least ``window - stride``
+    tokens of preceding context (the first ``window`` tokens carry their natural
+    context).
+
+    The final window is *anchored to the end* of the sequence: its start is
+    pulled back to ``n_tokens - window`` so the last window is a full ``window``
+    tokens ending at ``n_tokens``. This gives the tail tokens as much left
+    context as the model allows (up to ``window - 1``) rather than only
+    ``window - stride``, at no extra cost. This is especially useful when the
+    sequence only slightly exceeds ``window``.
+
+    When ``n_tokens <= window`` this yields a single full-coverage window, which
+    reproduces the original (non-sliding) behaviour exactly.
+    """
+    if n_tokens <= window:
+        yield (0, n_tokens, 0, n_tokens)
+        return
+    win_start = 0
+    keep_start = 0
+    while True:
+        win_end = min(win_start + window, n_tokens)
+        yield (win_start, win_end, keep_start, win_end)
+        if win_end >= n_tokens:
+            break
+        keep_start = win_end
+        win_start += stride
+        if win_start + window >= n_tokens:
+            win_start = n_tokens - window  # anchor the final window to the end
+
+
 def _energies_at(x: torch.Tensor, ctx: NRGPTContext):
     """Return (E_attn, E_ff, E_total) at every (batch, position) of state ``x``.
 
@@ -148,6 +190,7 @@ def per_word_energies(
     ctx: NRGPTContext,
     layers: Sequence[int] = (0, 1, 2, 3, 4, 5, 6),
     max_tokens: Optional[int] = None,
+    stride: Optional[int] = None,
 ) -> Tuple[List[Dict], List[Tuple[int, int, str]]]:
     """Per-word same-position energies summed across BPE tokens, at each requested layer.
 
@@ -158,6 +201,16 @@ def per_word_energies(
     layer k>0 is the energy after k recurrent block iterations. The trained
     readout endpoint is layer 6.
 
+    Sliding window
+    --------------
+    Sequences longer than ``ctx.block_size`` are covered with an overlapping
+    sliding window (see ``_sliding_windows``): every word is scored, and each
+    BPE position is measured in the window that gives it the most left context.
+    ``stride`` sets the window hop (default ``block_size // 2``); a scored
+    position carries at least ``block_size - stride`` tokens of context. Pass
+    ``max_tokens`` to cap the total number of BPE tokens considered (default
+    ``None`` = whole sequence).
+
     Returns
     -------
     records : list[dict]
@@ -166,32 +219,45 @@ def per_word_energies(
     ranges : list[(start, end, word)]
         As returned by ``tokenize_word_by_word``.
     """
-    if max_tokens is None:
-        max_tokens = ctx.block_size
+    window = ctx.block_size
+    if stride is None:
+        stride = max(1, window // 2)
 
     layer_set = set(layers)
+    sorted_layers = sorted(layer_set)
     max_layer = max(layer_set)
 
     ids, ranges = tokenize_word_by_word(words, ctx.tokenizer, max_tokens=max_tokens)
-    input_ids = torch.tensor([ids])
-    T = input_ids.shape[1]
+    N = len(ids)
+    device = ctx.wpe.weight.device
 
-    records: List[Dict] = [
-        {"word": w, "n_bpe": e - s, "start": s} for s, e, w in ranges
-    ]
+    E_attn_full = {k: torch.full((N,), float("nan"), device=device) for k in layer_set}
+    E_ff_full = {k: torch.full((N,), float("nan"), device=device) for k in layer_set}
+    E_total_full = {k: torch.full((N,), float("nan"), device=device) for k in layer_set}
 
     with torch.no_grad():
-        pos = torch.arange(T, device=input_ids.device)
-        x = ctx.wte(input_ids) + ctx.wpe(pos)
-        for k in range(max_layer + 1):
-            if k in layer_set:
-                E_attn, E_ff, E_total = _energies_at(x, ctx)
-                for i, (s, e, _w) in enumerate(ranges):
-                    records[i][f"E_attn_{k}"] = E_attn[0, s:e].sum().item()
-                    records[i][f"E_ff_{k}"] = E_ff[0, s:e].sum().item()
-                    records[i][f"E_total_{k}"] = E_total[0, s:e].sum().item()
-            if k < max_layer:
-                x = ctx.block(x)
+        for ws, we, ks, ke in _sliding_windows(N, window, stride):
+            win_ids = torch.tensor([ids[ws:we]], device=device)
+            T = we - ws
+            pos = torch.arange(T, device=device)
+            x = ctx.wte(win_ids) + ctx.wpe(pos)
+            for k in range(max_layer + 1):
+                if k in layer_set:
+                    E_attn, E_ff, E_total = _energies_at(x, ctx)
+                    E_attn_full[k][ks:ke] = E_attn[0, ks - ws:ke - ws]
+                    E_ff_full[k][ks:ke] = E_ff[0, ks - ws:ke - ws]
+                    E_total_full[k][ks:ke] = E_total[0, ks - ws:ke - ws]
+                if k < max_layer:
+                    x = ctx.block(x)
+
+    records: List[Dict] = []
+    for s, e, w in ranges:
+        rec: Dict = {"word": w, "n_bpe": e - s, "start": s}
+        for k in sorted_layers:
+            rec[f"E_attn_{k}"] = E_attn_full[k][s:e].sum().item()
+            rec[f"E_ff_{k}"] = E_ff_full[k][s:e].sum().item()
+            rec[f"E_total_{k}"] = E_total_full[k][s:e].sum().item()
+        records.append(rec)
 
     return records, ranges
 
@@ -201,54 +267,81 @@ def per_word_preceding_energies(
     ctx: NRGPTContext,
     layers: Sequence[int] = (0, 1, 2, 3, 4, 5, 6),
     max_tokens: Optional[int] = None,
+    stride: Optional[int] = None,
 ) -> Tuple[List[Dict], List[Tuple[int, int, str]]]:
     """Per-position energies at every preceding BPE position, at each requested layer.
 
-    For each word at BPE span ``[s, e)`` and each ``k`` in ``layers``, records the
-    energy at every position ``p in [0, s)`` as length-``s`` lists:
-    ``E_attn_pre_k``, ``E_ff_pre_k``, ``E_total_pre_k``.
+    Convergence diagnostic for the precondition of Proposition 2.1: for a word at
+    BPE span ``[s, e)`` it exposes the energy at each preceding position across
+    layers, so one can compute ``|E_*_pre_k[p] - E_*_pre_{k-1}[p]|`` and check that
+    the max over ``p`` is small at the chosen measurement layer.
 
-    Intended as a convergence diagnostic for the precondition of Proposition 2.1:
-    compute per-position differences ``|E_*_pre_k[p] - E_*_pre_{k-1}[p]|`` for
-    ``p < s`` and check that the max over ``p`` is small at the chosen
-    measurement layer.
+    Sliding window
+    --------------
+    Unlike the aggregate measure functions, this diagnostic is deliberately kept
+    *within a single window*: the preceding positions for a word are measured in
+    the one forward pass that actually scores that word, so the reported energies
+    all share a consistent context. Concretely, the word's first token ``s`` is
+    owned by exactly one window ``[win_start, win_end)`` (see ``_sliding_windows``);
+    the record then covers preceding positions ``[win_start, s)`` only, and adds a
+    ``pre_start`` field equal to ``win_start``. List element ``[i]`` is therefore
+    the energy at absolute position ``pre_start + i`` (i.e. ``win_start + i``).
 
-    Word 0 (``s == 0``) yields empty lists.
+    For sequences no longer than ``ctx.block_size`` there is a single window, so
+    ``pre_start == 0`` and the lists span the full ``[0, s)`` (the original
+    behaviour). For a word past the first window, ``pre_start`` is its window's
+    start and the lists have length ``s - pre_start`` (at least ``block_size -
+    stride`` preceding positions). ``stride`` sets the window hop (default
+    ``block_size // 2``).
+
+    Word 0 (``s == 0``) yields empty lists with ``pre_start == 0``.
 
     Returns
     -------
     records : list[dict]
-        One dict per word with keys ``word``, ``n_bpe``, ``start``, plus
-        ``E_attn_pre_k`` / ``E_ff_pre_k`` / ``E_total_pre_k`` for each k.
+        One dict per word with keys ``word``, ``n_bpe``, ``start``, ``pre_start``,
+        plus ``E_attn_pre_k`` / ``E_ff_pre_k`` / ``E_total_pre_k`` for each k.
+        Each list is indexed relative to ``pre_start``: entry ``i`` is absolute
+        position ``pre_start + i``.
     ranges : list[(start, end, word)]
         As returned by ``tokenize_word_by_word``.
     """
-    if max_tokens is None:
-        max_tokens = ctx.block_size
+    window = ctx.block_size
+    if stride is None:
+        stride = max(1, window // 2)
 
     layer_set = set(layers)
     max_layer = max(layer_set)
 
     ids, ranges = tokenize_word_by_word(words, ctx.tokenizer, max_tokens=max_tokens)
-    input_ids = torch.tensor([ids])
-    T = input_ids.shape[1]
+    N = len(ids)
+    device = ctx.wpe.weight.device
 
     records: List[Dict] = [
-        {"word": w, "n_bpe": e - s, "start": s} for s, e, w in ranges
+        {"word": w, "n_bpe": e - s, "start": s, "pre_start": None} for s, e, w in ranges
     ]
 
     with torch.no_grad():
-        pos = torch.arange(T, device=input_ids.device)
-        x = ctx.wte(input_ids) + ctx.wpe(pos)
-        for k in range(max_layer + 1):
-            if k in layer_set:
-                E_attn, E_ff, E_total = _energies_at(x, ctx)
-                for i, (s, _e, _w) in enumerate(ranges):
-                    records[i][f"E_attn_pre_{k}"]  = E_attn[0, :s].tolist()
-                    records[i][f"E_ff_pre_{k}"]    = E_ff[0, :s].tolist()
-                    records[i][f"E_total_pre_{k}"] = E_total[0, :s].tolist()
-            if k < max_layer:
-                x = ctx.block(x)
+        for ws, we, ks, ke in _sliding_windows(N, window, stride):
+            # Words whose first token is scored by this window own their diagnostic here.
+            owned = [(i, ranges[i][0]) for i in range(len(ranges)) if ks <= ranges[i][0] < ke]
+            for i, s in owned:
+                records[i]["pre_start"] = ws
+
+            win_ids = torch.tensor([ids[ws:we]], device=device)
+            T = we - ws
+            pos = torch.arange(T, device=device)
+            x = ctx.wte(win_ids) + ctx.wpe(pos)
+            for k in range(max_layer + 1):
+                if k in layer_set:
+                    E_attn, E_ff, E_total = _energies_at(x, ctx)
+                    for i, s in owned:
+                        n = s - ws  # local index of s == number of in-window preceding positions
+                        records[i][f"E_attn_pre_{k}"]  = E_attn[0, :n].tolist()
+                        records[i][f"E_ff_pre_{k}"]    = E_ff[0, :n].tolist()
+                        records[i][f"E_total_pre_{k}"] = E_total[0, :n].tolist()
+                if k < max_layer:
+                    x = ctx.block(x)
 
     return records, ranges
 
@@ -258,6 +351,7 @@ def per_word_attention_stats(
     ctx: NRGPTContext,
     layers: Sequence[int] = (0, 1, 2, 3, 4, 5, 6),
     max_tokens: Optional[int] = None,
+    stride: Optional[int] = None,
 ) -> Tuple[List[Dict], List[Tuple[int, int, str]]]:
     """Per-word attention statistics: expected attention score and entropy.
 
@@ -281,6 +375,14 @@ def per_word_attention_stats(
     and their sum equals ``E_attn_k`` from ``per_word_energies`` up to
     floating-point error.
 
+    Sliding window
+    --------------
+    Sequences longer than ``ctx.block_size`` are covered with an overlapping
+    sliding window (see ``_sliding_windows`` and ``per_word_energies``): every
+    word is scored, and each BPE position is measured in the window that gives
+    it the most left context. ``stride`` sets the window hop (default
+    ``block_size // 2``).
+
     Returns
     -------
     records : list[dict]
@@ -289,31 +391,42 @@ def per_word_attention_stats(
     ranges : list[(start, end, word)]
         As returned by ``tokenize_word_by_word``.
     """
-    if max_tokens is None:
-        max_tokens = ctx.block_size
+    window = ctx.block_size
+    if stride is None:
+        stride = max(1, window // 2)
 
     layer_set = set(layers)
+    sorted_layers = sorted(layer_set)
     max_layer = max(layer_set)
 
     ids, ranges = tokenize_word_by_word(words, ctx.tokenizer, max_tokens=max_tokens)
-    input_ids = torch.tensor([ids])
-    T = input_ids.shape[1]
+    N = len(ids)
+    device = ctx.wpe.weight.device
 
-    records: List[Dict] = [
-        {"word": w, "n_bpe": e - s, "start": s} for s, e, w in ranges
-    ]
+    escore_full = {k: torch.full((N,), float("nan"), device=device) for k in layer_set}
+    ent_full = {k: torch.full((N,), float("nan"), device=device) for k in layer_set}
 
     with torch.no_grad():
-        pos = torch.arange(T, device=input_ids.device)
-        x = ctx.wte(input_ids) + ctx.wpe(pos)
-        for k in range(max_layer + 1):
-            if k in layer_set:
-                e_score, ent = _attention_stats_at(x, ctx)
-                for i, (s, e, _w) in enumerate(ranges):
-                    records[i][f"expected_score_{k}"] = e_score[0, s:e].sum().item()
-                    records[i][f"entropy_{k}"]        = ent[0, s:e].sum().item()
-            if k < max_layer:
-                x = ctx.block(x)
+        for ws, we, ks, ke in _sliding_windows(N, window, stride):
+            win_ids = torch.tensor([ids[ws:we]], device=device)
+            T = we - ws
+            pos = torch.arange(T, device=device)
+            x = ctx.wte(win_ids) + ctx.wpe(pos)
+            for k in range(max_layer + 1):
+                if k in layer_set:
+                    e_score, ent = _attention_stats_at(x, ctx)
+                    escore_full[k][ks:ke] = e_score[0, ks - ws:ke - ws]
+                    ent_full[k][ks:ke] = ent[0, ks - ws:ke - ws]
+                if k < max_layer:
+                    x = ctx.block(x)
+
+    records: List[Dict] = []
+    for s, e, w in ranges:
+        rec: Dict = {"word": w, "n_bpe": e - s, "start": s}
+        for k in sorted_layers:
+            rec[f"expected_score_{k}"] = escore_full[k][s:e].sum().item()
+            rec[f"entropy_{k}"]        = ent_full[k][s:e].sum().item()
+        records.append(rec)
 
     return records, ranges
 
@@ -323,6 +436,7 @@ def per_word_predictive_energies(
     ctx: NRGPTContext,
     layers: Sequence[int] = (0, 1, 2, 3, 4, 5, 6),
     max_tokens: Optional[int] = None,
+    stride: Optional[int] = None,
 ) -> Tuple[List[Dict], List[Tuple[int, int, str]]]:
     """Per-word predictive energies at each requested layer.
 
@@ -358,6 +472,14 @@ def per_word_predictive_energies(
 
     Word 0 (s == 0) has no pre-word position, so all fields are NaN there.
 
+    Sliding window
+    --------------
+    Sequences longer than ``ctx.block_size`` are covered with an overlapping
+    sliding window (see ``_sliding_windows`` and ``per_word_energies``); every
+    word is scored, and each predictive position is measured in the window that
+    gives it the most left context. ``stride`` sets the window hop (default
+    ``block_size // 2``).
+
     Returns
     -------
     records : list[dict]
@@ -368,19 +490,41 @@ def per_word_predictive_energies(
     ranges : list[(start, end, word)]
         As returned by ``tokenize_word_by_word``.
     """
-    if max_tokens is None:
-        max_tokens = ctx.block_size
+    window = ctx.block_size
+    if stride is None:
+        stride = max(1, window // 2)
 
     layer_set = set(layers)
+    sorted_layers = sorted(layer_set)
     max_layer = max(layer_set)
 
     ids, ranges = tokenize_word_by_word(words, ctx.tokenizer, max_tokens=max_tokens)
-    input_ids = torch.tensor([ids])
-    T = input_ids.shape[1]
+    N = len(ids)
+    device = ctx.wpe.weight.device
 
-    records: List[Dict] = [
-        {"word": w, "n_bpe": e - s, "start": s} for s, e, w in ranges
-    ]
+    E_attn_full = {k: torch.full((N,), float("nan"), device=device) for k in layer_set}
+    E_ff_full = {k: torch.full((N,), float("nan"), device=device) for k in layer_set}
+    E_total_full = {k: torch.full((N,), float("nan"), device=device) for k in layer_set}
+    escore_full = {k: torch.full((N,), float("nan"), device=device) for k in layer_set}
+    ent_full = {k: torch.full((N,), float("nan"), device=device) for k in layer_set}
+
+    with torch.no_grad():
+        for ws, we, ks, ke in _sliding_windows(N, window, stride):
+            win_ids = torch.tensor([ids[ws:we]], device=device)
+            T = we - ws
+            pos = torch.arange(T, device=device)
+            x = ctx.wte(win_ids) + ctx.wpe(pos)
+            for k in range(max_layer + 1):
+                if k in layer_set:
+                    E_attn, E_ff, E_total = _energies_at(x, ctx)
+                    e_score, ent = _attention_stats_at(x, ctx)
+                    E_attn_full[k][ks:ke] = E_attn[0, ks - ws:ke - ws]
+                    E_ff_full[k][ks:ke] = E_ff[0, ks - ws:ke - ws]
+                    E_total_full[k][ks:ke] = E_total[0, ks - ws:ke - ws]
+                    escore_full[k][ks:ke] = e_score[0, ks - ws:ke - ws]
+                    ent_full[k][ks:ke] = ent[0, ks - ws:ke - ws]
+                if k < max_layer:
+                    x = ctx.block(x)
 
     nan = float("nan")
     nan_keys_per_layer = [
@@ -390,30 +534,25 @@ def per_word_predictive_energies(
         "expected_score_pred_sum", "entropy_pred_sum",
     ]
 
-    with torch.no_grad():
-        pos = torch.arange(T, device=input_ids.device)
-        x = ctx.wte(input_ids) + ctx.wpe(pos)
-        for k in range(max_layer + 1):
-            if k in layer_set:
-                E_attn, E_ff, E_total = _energies_at(x, ctx)
-                e_score, ent = _attention_stats_at(x, ctx)
-                for i, (s, e, _w) in enumerate(ranges):
-                    if s == 0:
-                        for key in nan_keys_per_layer:
-                            records[i][f"{key}_{k}"] = nan
-                        continue
-                    records[i][f"E_attn_pred_{k}"]  = E_attn[0, s - 1].item()
-                    records[i][f"E_ff_pred_{k}"]    = E_ff[0, s - 1].item()
-                    records[i][f"E_total_pred_{k}"] = E_total[0, s - 1].item()
-                    records[i][f"E_attn_pred_sum_{k}"]  = E_attn[0, s - 1:e - 1].sum().item()
-                    records[i][f"E_ff_pred_sum_{k}"]    = E_ff[0, s - 1:e - 1].sum().item()
-                    records[i][f"E_total_pred_sum_{k}"] = E_total[0, s - 1:e - 1].sum().item()
-                    records[i][f"expected_score_pred_{k}"]     = e_score[0, s - 1].item()
-                    records[i][f"entropy_pred_{k}"]            = ent[0, s - 1].item()
-                    records[i][f"expected_score_pred_sum_{k}"] = e_score[0, s - 1:e - 1].sum().item()
-                    records[i][f"entropy_pred_sum_{k}"]        = ent[0, s - 1:e - 1].sum().item()
-            if k < max_layer:
-                x = ctx.block(x)
+    records: List[Dict] = []
+    for s, e, w in ranges:
+        rec: Dict = {"word": w, "n_bpe": e - s, "start": s}
+        for k in sorted_layers:
+            if s == 0:
+                for key in nan_keys_per_layer:
+                    rec[f"{key}_{k}"] = nan
+                continue
+            rec[f"E_attn_pred_{k}"]  = E_attn_full[k][s - 1].item()
+            rec[f"E_ff_pred_{k}"]    = E_ff_full[k][s - 1].item()
+            rec[f"E_total_pred_{k}"] = E_total_full[k][s - 1].item()
+            rec[f"E_attn_pred_sum_{k}"]  = E_attn_full[k][s - 1:e - 1].sum().item()
+            rec[f"E_ff_pred_sum_{k}"]    = E_ff_full[k][s - 1:e - 1].sum().item()
+            rec[f"E_total_pred_sum_{k}"] = E_total_full[k][s - 1:e - 1].sum().item()
+            rec[f"expected_score_pred_{k}"]     = escore_full[k][s - 1].item()
+            rec[f"entropy_pred_{k}"]            = ent_full[k][s - 1].item()
+            rec[f"expected_score_pred_sum_{k}"] = escore_full[k][s - 1:e - 1].sum().item()
+            rec[f"entropy_pred_sum_{k}"]        = ent_full[k][s - 1:e - 1].sum().item()
+        records.append(rec)
 
     return records, ranges
 
@@ -423,6 +562,7 @@ def per_word_predictive_conditional_energies(
     ctx: NRGPTContext,
     layers: Sequence[int] = (0, 1, 2, 3, 4, 5, 6),
     max_tokens: Optional[int] = None,
+    stride: Optional[int] = None,
 ) -> Tuple[List[Dict], List[Tuple[int, int, str]]]:
     """Per-word token-conditional predictive energies at each requested layer.
 
@@ -446,6 +586,16 @@ def per_word_predictive_conditional_energies(
 
     For single-BPE words the two flavors are identical. Word 0 (s == 0) is NaN.
 
+    Sliding window
+    --------------
+    Sequences longer than ``ctx.block_size`` are covered with an overlapping
+    sliding window (see ``_sliding_windows`` and ``per_word_energies``); every
+    word is scored. The token-conditional energy at predictive position ``j``
+    (substituting ``ids[j + 1]``) is computed in the window that owns ``j``,
+    i.e. the one giving it the most left context, with the substituted state's
+    position embedding taken at ``j``'s *local* index inside that window.
+    ``stride`` sets the window hop (default ``block_size // 2``).
+
     Returns
     -------
     records : list[dict]
@@ -455,57 +605,51 @@ def per_word_predictive_conditional_energies(
     ranges : list[(start, end, word)]
         As returned by ``tokenize_word_by_word``.
     """
-    if max_tokens is None:
-        max_tokens = ctx.block_size
+    window = ctx.block_size
+    if stride is None:
+        stride = max(1, window // 2)
 
     layer_set = set(layers)
+    sorted_layers = sorted(layer_set)
     max_layer = max(layer_set)
 
     ids, ranges = tokenize_word_by_word(words, ctx.tokenizer, max_tokens=max_tokens)
+    N = len(ids)
+    device = ctx.wpe.weight.device
 
-    input_ids = torch.tensor([ids])
-    T = input_ids.shape[1]
-
-    records: List[Dict] = [
-        {"word": w, "n_bpe": e - s, "start": s} for s, e, w in ranges
-    ]
-
-    nan = float("nan")
-    nan_keys = [
-        "E_attn_token", "E_ff_token", "E_total_token",
-        "E_attn_token_sum", "E_ff_token_sum", "E_total_token_sum",
-    ]
     neg_inf = float("-inf")
 
+    # Per-position token-conditional energy: value at global position j is the
+    # energy of the state formed by substituting the next token ids[j+1] at j.
+    # Defined for j in [0, N-1); position N-1 has no next token.
+    E_attn_tok = {k: torch.full((N,), float("nan"), device=device) for k in layer_set}
+    E_ff_tok = {k: torch.full((N,), float("nan"), device=device) for k in layer_set}
+
     with torch.no_grad():
-        pos = torch.arange(T, device=input_ids.device)
-        x = ctx.wte(input_ids) + ctx.wpe(pos)
-        for k in range(max_layer + 1):
-            if k in layer_set:
-                g_layer = ctx.block.ln(x)[0]
-                all_xH = [head.H(g_layer.unsqueeze(0))[0] for head in ctx.block.attn.heads]
+        for ws, we, ks, ke in _sliding_windows(N, window, stride):
+            win_ids = torch.tensor([ids[ws:we]], device=device)
+            T = we - ws
+            pos = torch.arange(T, device=device)
+            x = ctx.wte(win_ids) + ctx.wpe(pos)
+            for k in range(max_layer + 1):
+                if k in layer_set:
+                    g_layer = ctx.block.ln(x)[0]
+                    all_xH = [head.H(g_layer.unsqueeze(0))[0] for head in ctx.block.attn.heads]
 
-                for i, (s, e, _w) in enumerate(ranges):
-                    if s == 0:
-                        for key in nan_keys:
-                            records[i][f"{key}_{k}"] = nan
-                        continue
-
-                    E_attn_first = E_ff_first = None
-                    E_attn_sum = 0.0
-                    E_ff_sum = 0.0
-
-                    for j in range(s - 1, e - 1):
+                    # Substitute at every owned position that has a next token.
+                    j_hi = min(ke, N - 1)
+                    for j in range(ks, j_hi):
+                        lj = j - ws
                         sub_token = ids[j + 1]
-                        x_subst = ctx.wte.weight[sub_token] + ctx.wpe.weight[j]
+                        x_subst = ctx.wte.weight[sub_token] + ctx.wpe.weight[lj]
                         g_query = ctx.block.ln(x_subst.unsqueeze(0).unsqueeze(0))[0, 0]
 
                         E_attn_j = 0.0
                         for h_idx, head in enumerate(ctx.block.attn.heads):
                             xH_self = head.H(g_query.unsqueeze(0))[0]
                             wei = (g_query @ all_xH[h_idx].t()).clone()
-                            wei[j] = g_query @ xH_self
-                            mask = head.tril[j, :T]
+                            wei[lj] = g_query @ xH_self
+                            mask = head.tril[lj, :T]
                             wei = wei.masked_fill(mask == 0, neg_inf)
                             E_attn_j += -torch.logsumexp(wei, dim=0).item()
 
@@ -515,21 +659,36 @@ def per_word_predictive_conditional_energies(
                         else:
                             E_ff_j = -(net_out ** 2).sum().item()
 
-                        if E_attn_first is None:
-                            E_attn_first = E_attn_j
-                            E_ff_first = E_ff_j
-                        E_attn_sum += E_attn_j
-                        E_ff_sum += E_ff_j
+                        E_attn_tok[k][j] = E_attn_j
+                        E_ff_tok[k][j] = E_ff_j
+                if k < max_layer:
+                    x = ctx.block(x)
 
-                    records[i][f"E_attn_token_{k}"]      = E_attn_first
-                    records[i][f"E_ff_token_{k}"]        = E_ff_first
-                    records[i][f"E_total_token_{k}"]     = E_attn_first + E_ff_first
-                    records[i][f"E_attn_token_sum_{k}"]  = E_attn_sum
-                    records[i][f"E_ff_token_sum_{k}"]    = E_ff_sum
-                    records[i][f"E_total_token_sum_{k}"] = E_attn_sum + E_ff_sum
+    nan = float("nan")
+    nan_keys = [
+        "E_attn_token", "E_ff_token", "E_total_token",
+        "E_attn_token_sum", "E_ff_token_sum", "E_total_token_sum",
+    ]
 
-            if k < max_layer:
-                x = ctx.block(x)
+    records: List[Dict] = []
+    for s, e, w in ranges:
+        rec: Dict = {"word": w, "n_bpe": e - s, "start": s}
+        for k in sorted_layers:
+            if s == 0:
+                for key in nan_keys:
+                    rec[f"{key}_{k}"] = nan
+                continue
+            E_attn_first = E_attn_tok[k][s - 1].item()
+            E_ff_first = E_ff_tok[k][s - 1].item()
+            E_attn_sum = E_attn_tok[k][s - 1:e - 1].sum().item()
+            E_ff_sum = E_ff_tok[k][s - 1:e - 1].sum().item()
+            rec[f"E_attn_token_{k}"]      = E_attn_first
+            rec[f"E_ff_token_{k}"]        = E_ff_first
+            rec[f"E_total_token_{k}"]     = E_attn_first + E_ff_first
+            rec[f"E_attn_token_sum_{k}"]  = E_attn_sum
+            rec[f"E_ff_token_sum_{k}"]    = E_ff_sum
+            rec[f"E_total_token_sum_{k}"] = E_attn_sum + E_ff_sum
+        records.append(rec)
 
     return records, ranges
 
@@ -970,11 +1129,18 @@ def per_word_surprisal_gpt2(
     model,
     tokenizer,
     max_tokens: Optional[int] = None,
+    stride: Optional[int] = None,
 ) -> Tuple[List[float], List[Tuple[int, int, str]]]:
     """Return ``-sum_j log P(token_j | prefix)`` over each word's BPE tokens, using GPT-2.
 
     Mirrors ``per_word_surprisal`` for a HuggingFace GPT-2 model. Word 0 has no
     prior context, so its surprisal is NaN.
+
+    Sequences longer than the model's context window are covered with an
+    overlapping sliding window (see ``_sliding_windows``): every word is scored,
+    and each next-token log-probability is read from the window that gives its
+    predictive position the most left context. ``stride`` sets the window hop
+    (default ``n_positions // 2``).
 
     Parameters
     ----------
@@ -985,7 +1151,9 @@ def per_word_surprisal_gpt2(
     tokenizer : GPT2Tokenizer / GPT2TokenizerFast
         The matching tokenizer.
     max_tokens : int, optional
-        Truncation limit. Defaults to ``model.config.n_positions``.
+        Cap on total BPE tokens considered. Defaults to the whole sequence.
+    stride : int, optional
+        Sliding-window hop. Defaults to ``n_positions // 2``.
 
     Returns
     -------
@@ -994,24 +1162,125 @@ def per_word_surprisal_gpt2(
     ranges : list[(start, end, word)]
         As returned by ``tokenize_word_by_word``.
     """
-    if max_tokens is None:
-        max_tokens = model.config.n_positions
+    window = model.config.n_positions
+    if stride is None:
+        stride = max(1, window // 2)
 
     ids, ranges = tokenize_word_by_word(words, tokenizer, max_tokens=max_tokens)
+    N = len(ids)
     device = next(model.parameters()).device
-    input_ids = torch.tensor([ids], device=device)
+
+    # nll[q] = -log P(ids[q+1] | context up to q); defined for q in [0, N-1).
+    nll = torch.full((N,), float("nan"), device=device)
 
     with torch.no_grad():
-        logits = model(input_ids).logits
-        log_probs = F.log_softmax(logits, -1)
+        for ws, we, ks, ke in _sliding_windows(N, window, stride):
+            input_ids = torch.tensor([ids[ws:we]], device=device)
+            log_probs = F.log_softmax(model(input_ids).logits, -1)[0]
+            for q in range(ks, min(ke, N - 1)):
+                nll[q] = -log_probs[q - ws, ids[q + 1]]
 
     out: List[float] = []
     for s, e, _w in ranges:
         if s == 0:
             out.append(float("nan"))
             continue
-        out.append(sum(-log_probs[0, j - 1, ids[j]].item() for j in range(s, e)))
+        out.append(nll[s - 1:e - 1].sum().item())
     return out, ranges
+
+
+def per_word_attention_entropy_gpt2(
+    words: List[str],
+    model,
+    tokenizer,
+    layers: Optional[Sequence[int]] = None,
+    max_tokens: Optional[int] = None,
+    stride: Optional[int] = None,
+) -> Tuple[List[Dict[str, float]], List[Tuple[int, int, str]]]:
+    """Per-word attention entropy of GPT-2, summed over heads, at every layer.
+
+    For each layer and query position, GPT-2's causal attention distribution
+    ``p`` (over keys) is taken from every head, its Shannon entropy
+    ``H(p) = -sum_B p_B log p_B`` (in nats) is computed, and the per-head values
+    are summed. This is the GPT-2 counterpart of NRGPT's ``entropy_pred_k`` from
+    ``per_word_predictive_energies`` (attention entropy summed over heads at the
+    predictive position ``s - 1``), differing only in that GPT-2 uses the usual
+    ``1/sqrt(d_k)`` score scaling.
+
+    GPT-2 has ``n_layer`` attention layers; entropies are indexed ``1`` (first
+    layer) to ``n_layer`` (last). Word 0 has no pre-word position, so its
+    entropies are NaN.
+
+    Sequences longer than the context window are covered with an overlapping
+    sliding window (see ``_sliding_windows`` and ``per_word_surprisal_gpt2``);
+    every position is measured in the window giving it the most left context.
+
+    Parameters
+    ----------
+    words : list[str]
+        Words in order, one per zone.
+    model : GPT2LMHeadModel
+        A loaded HuggingFace GPT-2 (or compatible) causal LM.
+    tokenizer : GPT2Tokenizer / GPT2TokenizerFast
+        The matching tokenizer.
+    layers : sequence[int], optional
+        Which layers to read (1..``n_layer``). Defaults to all layers.
+    max_tokens : int, optional
+        Cap on total BPE tokens considered. Defaults to the whole sequence.
+    stride : int, optional
+        Sliding-window hop. Defaults to ``n_positions // 2``.
+
+    Returns
+    -------
+    records : list[dict]
+        One dict per word, with keys ``attn_entropy_gpt2_pred_{k}`` (attention
+        entropy at the pre-word position ``s - 1``) and
+        ``attn_entropy_gpt2_pred_sum_{k}`` (summed over positions ``[s-1, e-1)``)
+        for each layer ``k``, plus ``word``.
+    ranges : list[(start, end, word)]
+        As returned by ``tokenize_word_by_word``.
+    """
+    n_layer = model.config.n_layer
+    if layers is None:
+        layers = list(range(1, n_layer + 1))
+
+    window = model.config.n_positions
+    if stride is None:
+        stride = max(1, window // 2)
+
+    ids, ranges = tokenize_word_by_word(words, tokenizer, max_tokens=max_tokens)
+    N = len(ids)
+    device = next(model.parameters()).device
+
+    # ent[k][q] = attention entropy (summed over heads) at query position q,
+    # read from layer k. Defined for all q in [0, N).
+    ent = {k: torch.full((N,), float("nan"), device=device) for k in layers}
+
+    with torch.no_grad():
+        for ws, we, ks, ke in _sliding_windows(N, window, stride):
+            input_ids = torch.tensor([ids[ws:we]], device=device)
+            # attentions: tuple of length n_layer, each (1, n_head, T, T),
+            # already causal-softmaxed (masked keys are exactly 0).
+            attentions = model(input_ids, output_attentions=True).attentions
+            for k in layers:
+                p = attentions[k - 1][0]                     # (n_head, T, T)
+                # 0 log 0 = 0; masked (and any exact-zero) entries contribute 0.
+                logp = torch.where(p > 0, torch.log(p), torch.zeros_like(p))
+                H = -(p * logp).sum(dim=-1).sum(dim=0)       # sum over keys, then heads -> (T,)
+                ent[k][ks:ke] = H[ks - ws:ke - ws]
+
+    records: List[Dict[str, float]] = []
+    for s, e, w in ranges:
+        rec: Dict[str, float] = {"word": w}
+        for k in layers:
+            if s == 0:
+                rec[f"attn_entropy_gpt2_pred_{k}"] = float("nan")
+                rec[f"attn_entropy_gpt2_pred_sum_{k}"] = float("nan")
+            else:
+                rec[f"attn_entropy_gpt2_pred_{k}"] = ent[k][s - 1].item()
+                rec[f"attn_entropy_gpt2_pred_sum_{k}"] = ent[k][s - 1:e - 1].sum().item()
+        records.append(rec)
+    return records, ranges
 
 
 def per_word_surprisal(
@@ -1019,10 +1288,17 @@ def per_word_surprisal(
     ctx: NRGPTContext,
     n_steps: int = 6,
     max_tokens: Optional[int] = None,
+    stride: Optional[int] = None,
 ) -> Tuple[List[float], List[Tuple[int, int, str]]]:
     """Return ``-sum_j log P(token_j | prefix)`` over each word's BPE tokens.
 
     Word 0 has no prior context, so its surprisal is NaN.
+
+    Sequences longer than ``ctx.block_size`` are covered with an overlapping
+    sliding window (see ``_sliding_windows``): every word is scored, and each
+    next-token log-probability is read from the window that gives its predictive
+    position the most left context. ``stride`` sets the window hop (default
+    ``block_size // 2``).
 
     Parameters
     ----------
@@ -1034,7 +1310,9 @@ def per_word_surprisal(
         Number of recurrent block iterations before reading out the lm_head
         (the trained endpoint is 6).
     max_tokens : int, optional
-        Truncation limit. Defaults to ``ctx.block_size``.
+        Cap on total BPE tokens considered. Defaults to the whole sequence.
+    stride : int, optional
+        Sliding-window hop. Defaults to ``block_size // 2``.
 
     Returns
     -------
@@ -1043,28 +1321,36 @@ def per_word_surprisal(
     ranges : list[(start, end, word)]
         As returned by ``tokenize_word_by_word``.
     """
-    if max_tokens is None:
-        max_tokens = ctx.block_size
+    window = ctx.block_size
+    if stride is None:
+        stride = max(1, window // 2)
 
     ids, ranges = tokenize_word_by_word(words, ctx.tokenizer, max_tokens=max_tokens)
-    input_ids = torch.tensor([ids])
-    T = input_ids.shape[1]
+    N = len(ids)
+    device = ctx.wpe.weight.device
+
+    # nll[q] = -log P(ids[q+1] | context up to q); defined for q in [0, N-1).
+    nll = torch.full((N,), float("nan"), device=device)
 
     with torch.no_grad():
-        pos = torch.arange(T, device=input_ids.device)
-        x = ctx.wte(input_ids) + ctx.wpe(pos)
-        for _ in range(n_steps):
-            x = ctx.block(x)
-        g = ctx.model.ln_f(x)
-        logits = ctx.model.lm_head(g)
-        log_probs = F.log_softmax(logits, -1)
+        for ws, we, ks, ke in _sliding_windows(N, window, stride):
+            win_ids = torch.tensor([ids[ws:we]], device=device)
+            T = we - ws
+            pos = torch.arange(T, device=device)
+            x = ctx.wte(win_ids) + ctx.wpe(pos)
+            for _ in range(n_steps):
+                x = ctx.block(x)
+            g = ctx.model.ln_f(x)
+            log_probs = F.log_softmax(ctx.model.lm_head(g), -1)[0]
+            for q in range(ks, min(ke, N - 1)):
+                nll[q] = -log_probs[q - ws, ids[q + 1]]
 
     out: List[float] = []
     for s, e, _w in ranges:
         if s == 0:
             out.append(float("nan"))
             continue
-        out.append(sum(-log_probs[0, j - 1, ids[j]].item() for j in range(s, e)))
+        out.append(nll[s - 1:e - 1].sum().item())
     return out, ranges
 
 

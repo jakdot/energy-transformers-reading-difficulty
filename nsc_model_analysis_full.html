@@ -7,7 +7,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
 
-<title>A hierarchical model for NSC data – also words with multi tokens</title>
+<title>A hierarchical model for NSC data</title>
 <style>
 code{white-space: pre-wrap;}
 span.smallcaps{font-variant: small-caps;}
@@ -2207,7 +2207,7 @@ vertical-align: -.125em;
 
 <header id="title-block-header" class="quarto-title-block default">
 <div class="quarto-title">
-<h1 class="title">A hierarchical model for NSC data – also words with multi tokens</h1>
+<h1 class="title">A hierarchical model for NSC data</h1>
 </div>
 
 
@@ -2231,168 +2231,206 @@ vertical-align: -.125em;
 <span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(ggplot2)</span>
 <span id="cb1-5"><a href="#cb1-5" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(here)</span>
 <span id="cb1-6"><a href="#cb1-6" aria-hidden="true" tabindex="-1"></a><span class="fu">options</span>(<span class="at">tibble.width =</span> <span class="cn">Inf</span>)</span>
-<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a><span class="fu">dir.create</span>(<span class="fu">here</span>(<span class="st">&quot;figures&quot;</span>), <span class="at">showWarnings =</span> <span class="cn">FALSE</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb1-7"><a href="#cb1-7" aria-hidden="true" tabindex="-1"></a><span class="fu">dir.create</span>(<span class="fu">here</span>(<span class="st">&quot;figures&quot;</span>), <span class="at">showWarnings =</span> <span class="cn">FALSE</span>)</span>
+<span id="cb1-8"><a href="#cb1-8" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-9"><a href="#cb1-9" aria-hidden="true" tabindex="-1"></a>SMALL_MODEL <span class="ot">&lt;-</span> <span class="cn">TRUE</span> <span class="co"># should we use the 100,000 it trained model?</span></span>
+<span id="cb1-10"><a href="#cb1-10" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-11"><a href="#cb1-11" aria-hidden="true" tabindex="-1"></a>ONE_TOKEN <span class="ot">&lt;-</span> <span class="cn">FALSE</span> <span class="co"># model only single-token words (TRUE) or all words incl. multi-token (FALSE)</span></span>
+<span id="cb1-12"><a href="#cb1-12" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-13"><a href="#cb1-13" aria-hidden="true" tabindex="-1"></a>SLIDING <span class="ot">&lt;-</span> <span class="cn">FALSE</span> <span class="co"># model uses sldiing token</span></span>
+<span id="cb1-14"><a href="#cb1-14" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb1-15"><a href="#cb1-15" aria-hidden="true" tabindex="-1"></a><span class="co"># suffix appended to all saved outputs so results from the 100k-iteration (&quot;small&quot;)</span></span>
+<span id="cb1-16"><a href="#cb1-16" aria-hidden="true" tabindex="-1"></a><span class="co"># model and the single-token subset don&#39;t overwrite the full ones</span></span>
+<span id="cb1-17"><a href="#cb1-17" aria-hidden="true" tabindex="-1"></a>out_suffix <span class="ot">&lt;-</span> <span class="fu">paste0</span>(<span class="cf">if</span> (SMALL_MODEL) <span class="st">&quot;_100&quot;</span> <span class="cf">else</span> <span class="st">&quot;&quot;</span>, <span class="cf">if</span> (ONE_TOKEN) <span class="st">&quot;_1token&quot;</span> <span class="cf">else</span> <span class="st">&quot;&quot;</span>, <span class="cf">if</span> (SLIDING) <span class="st">&quot;_sliding&quot;</span> <span class="cf">else</span> <span class="st">&quot;&quot;</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </div>
 <div class="cell">
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>merged_full <span class="ot">&lt;-</span> <span class="fu">fread</span>(<span class="st">&quot;nsc_with_energy_surprisal_measures.csv&quot;</span>)</span>
-<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="fu">glimpse</span>(merged_full)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb2"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="co"># the input CSV is named only by SMALL_MODEL and SLIDING (ONE_TOKEN is a</span></span>
+<span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="co"># modeling-stage filter applied below, not a separate data file), matching the</span></span>
+<span id="cb2-3"><a href="#cb2-3" aria-hidden="true" tabindex="-1"></a><span class="co"># filenames written by nsc_analysis.ipynb</span></span>
+<span id="cb2-4"><a href="#cb2-4" aria-hidden="true" tabindex="-1"></a>data_suffix <span class="ot">&lt;-</span> <span class="fu">paste0</span>(<span class="cf">if</span> (SMALL_MODEL) <span class="st">&quot;_100&quot;</span> <span class="cf">else</span> <span class="st">&quot;&quot;</span>, <span class="cf">if</span> (SLIDING) <span class="st">&quot;_sliding&quot;</span> <span class="cf">else</span> <span class="st">&quot;&quot;</span>)</span>
+<span id="cb2-5"><a href="#cb2-5" aria-hidden="true" tabindex="-1"></a>merged_full <span class="ot">&lt;-</span> <span class="fu">fread</span>(<span class="fu">paste0</span>(<span class="st">&quot;nsc_with_energy_surprisal_measures&quot;</span>, data_suffix, <span class="st">&quot;.csv&quot;</span>))</span>
+<span id="cb2-6"><a href="#cb2-6" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb2-7"><a href="#cb2-7" aria-hidden="true" tabindex="-1"></a><span class="fu">glimpse</span>(merged_full)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stdout">
 <pre><code>Rows: 704,812
-Columns: 153
-$ item                      &lt;int&gt; 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,…
-$ zone                      &lt;int&gt; 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,…
-$ word_x                    &lt;chr&gt; &quot;If&quot;, &quot;If&quot;, &quot;If&quot;, &quot;If&quot;, &quot;If&quot;, &quot;If&quot;, &quot;If&quot;, &quot;I…
-$ n_bpe                     &lt;int&gt; 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,…
-$ start                     &lt;int&gt; 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,…
-$ E_attn_0                  &lt;dbl&gt; -370.0343, -370.0343, -370.0343, -370.0343, …
-$ E_ff_0                    &lt;dbl&gt; 336.5496, 336.5496, 336.5496, 336.5496, 336.…
-$ E_total_0                 &lt;dbl&gt; -33.48474, -33.48474, -33.48474, -33.48474, …
-$ E_attn_1                  &lt;dbl&gt; 703.2224, 703.2224, 703.2224, 703.2224, 703.…
-$ E_ff_1                    &lt;dbl&gt; -91.29219, -91.29219, -91.29219, -91.29219, …
-$ E_total_1                 &lt;dbl&gt; 611.9302, 611.9302, 611.9302, 611.9302, 611.…
-$ E_attn_2                  &lt;dbl&gt; -957.8643, -957.8643, -957.8643, -957.8643, …
-$ E_ff_2                    &lt;dbl&gt; 384.8835, 384.8835, 384.8835, 384.8835, 384.…
-$ E_total_2                 &lt;dbl&gt; -572.9808, -572.9808, -572.9808, -572.9808, …
-$ E_attn_3                  &lt;dbl&gt; -1170.927, -1170.927, -1170.927, -1170.927, …
-$ E_ff_3                    &lt;dbl&gt; 378.1663, 378.1663, 378.1663, 378.1663, 378.…
-$ E_total_3                 &lt;dbl&gt; -792.7603, -792.7603, -792.7603, -792.7603, …
-$ E_attn_4                  &lt;dbl&gt; -1168.44, -1168.44, -1168.44, -1168.44, -116…
-$ E_ff_4                    &lt;dbl&gt; 292.7295, 292.7295, 292.7295, 292.7295, 292.…
-$ E_total_4                 &lt;dbl&gt; -875.7107, -875.7107, -875.7107, -875.7107, …
-$ E_attn_5                  &lt;dbl&gt; -1114.482, -1114.482, -1114.482, -1114.482, …
-$ E_ff_5                    &lt;dbl&gt; 254.291, 254.291, 254.291, 254.291, 254.291,…
-$ E_total_5                 &lt;dbl&gt; -860.1913, -860.1913, -860.1913, -860.1913, …
-$ E_attn_6                  &lt;dbl&gt; -630.7695, -630.7695, -630.7695, -630.7695, …
-$ E_ff_6                    &lt;dbl&gt; 120.4049, 120.4049, 120.4049, 120.4049, 120.…
-$ E_total_6                 &lt;dbl&gt; -510.3647, -510.3647, -510.3647, -510.3647, …
-$ E_attn_pred_0             &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_ff_pred_0               &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_total_pred_0            &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_attn_pred_sum_0         &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_ff_pred_sum_0           &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_total_pred_sum_0        &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ expected_score_pred_0     &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ entropy_pred_0            &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ expected_score_pred_sum_0 &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ entropy_pred_sum_0        &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_attn_pred_1             &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_ff_pred_1               &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_total_pred_1            &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_attn_pred_sum_1         &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_ff_pred_sum_1           &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_total_pred_sum_1        &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ expected_score_pred_1     &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ entropy_pred_1            &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ expected_score_pred_sum_1 &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ entropy_pred_sum_1        &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_attn_pred_2             &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_ff_pred_2               &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_total_pred_2            &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_attn_pred_sum_2         &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_ff_pred_sum_2           &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_total_pred_sum_2        &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ expected_score_pred_2     &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ entropy_pred_2            &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ expected_score_pred_sum_2 &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ entropy_pred_sum_2        &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_attn_pred_3             &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_ff_pred_3               &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_total_pred_3            &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_attn_pred_sum_3         &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_ff_pred_sum_3           &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_total_pred_sum_3        &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ expected_score_pred_3     &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ entropy_pred_3            &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ expected_score_pred_sum_3 &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ entropy_pred_sum_3        &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_attn_pred_4             &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_ff_pred_4               &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_total_pred_4            &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_attn_pred_sum_4         &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_ff_pred_sum_4           &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_total_pred_sum_4        &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ expected_score_pred_4     &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ entropy_pred_4            &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ expected_score_pred_sum_4 &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ entropy_pred_sum_4        &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_attn_pred_5             &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_ff_pred_5               &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_total_pred_5            &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_attn_pred_sum_5         &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_ff_pred_sum_5           &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_total_pred_sum_5        &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ expected_score_pred_5     &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ entropy_pred_5            &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ expected_score_pred_sum_5 &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ entropy_pred_sum_5        &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_attn_pred_6             &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_ff_pred_6               &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_total_pred_6            &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_attn_pred_sum_6         &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_ff_pred_sum_6           &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_total_pred_sum_6        &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ expected_score_pred_6     &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ entropy_pred_6            &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ expected_score_pred_sum_6 &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ entropy_pred_sum_6        &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_attn_token_0            &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_ff_token_0              &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_total_token_0           &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_attn_token_sum_0        &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_ff_token_sum_0          &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_total_token_sum_0       &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_attn_token_1            &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_ff_token_1              &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_total_token_1           &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_attn_token_sum_1        &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_ff_token_sum_1          &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_total_token_sum_1       &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_attn_token_2            &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_ff_token_2              &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_total_token_2           &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_attn_token_sum_2        &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_ff_token_sum_2          &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_total_token_sum_2       &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_attn_token_3            &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_ff_token_3              &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_total_token_3           &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_attn_token_sum_3        &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_ff_token_sum_3          &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_total_token_sum_3       &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_attn_token_4            &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_ff_token_4              &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_total_token_4           &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_attn_token_sum_4        &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_ff_token_sum_4          &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_total_token_sum_4       &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_attn_token_5            &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_ff_token_5              &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_total_token_5           &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_attn_token_sum_5        &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_ff_token_sum_5          &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_total_token_sum_5       &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_attn_token_6            &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_ff_token_6              &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_total_token_6           &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_attn_token_sum_6        &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_ff_token_sum_6          &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ E_total_token_sum_6       &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ surprisal                 &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ surprisalgpt2             &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
-$ WorkerId                  &lt;chr&gt; &quot;A3QJPB0NZU5PY1&quot;, &quot;A2RPQGUWVZPX7U&quot;, &quot;A11KMPA…
-$ WorkTimeInSeconds         &lt;int&gt; 3960, 2431, 1287, 2074, 2213, 2517, 3805, 27…
-$ correct                   &lt;int&gt; 6, 5, 5, 6, 6, 6, 6, 6, 6, 5, 5, 6, 5, 6, 6,…
-$ RT                        &lt;int&gt; 924, 474, 272, 354, 577, 590, 1168, 463, 420…
-$ word_y                    &lt;chr&gt; &quot;If&quot;, &quot;If&quot;, &quot;If&quot;, &quot;If&quot;, &quot;If&quot;, &quot;If&quot;, &quot;If&quot;, &quot;I…
-$ nItem                     &lt;int&gt; 84, 84, 84, 84, 84, 84, 84, 84, 84, 84, 84, …
-$ meanItemRT                &lt;dbl&gt; 369.0119, 369.0119, 369.0119, 369.0119, 369.…
-$ sdItemRT                  &lt;dbl&gt; 160.5799, 160.5799, 160.5799, 160.5799, 160.…
-$ gmeanItemRT               &lt;dbl&gt; 340.566, 340.566, 340.566, 340.566, 340.566,…
-$ gsdItemRT                 &lt;dbl&gt; 1.490513, 1.490513, 1.490513, 1.490513, 1.49…
-$ log_unigram               &lt;dbl&gt; 18.62884, 18.62884, 18.62884, 18.62884, 18.6…
-$ log_bigram                &lt;dbl&gt; 18.417, 18.417, 18.417, 18.417, 18.417, 18.4…
-$ word_length               &lt;int&gt; 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2,…</code></pre>
+Columns: 177
+$ item                          &lt;int&gt; 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1…
+$ zone                          &lt;int&gt; 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1…
+$ word_x                        &lt;chr&gt; &quot;If&quot;, &quot;If&quot;, &quot;If&quot;, &quot;If&quot;, &quot;If&quot;, &quot;If&quot;, &quot;If&quot;…
+$ n_bpe                         &lt;int&gt; 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1…
+$ start                         &lt;int&gt; 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0…
+$ E_attn_0                      &lt;dbl&gt; -165.8038, -165.8038, -165.8038, -165.80…
+$ E_ff_0                        &lt;dbl&gt; -357.6046, -357.6046, -357.6046, -357.60…
+$ E_total_0                     &lt;dbl&gt; -523.4084, -523.4084, -523.4084, -523.40…
+$ E_attn_1                      &lt;dbl&gt; 899.5554, 899.5554, 899.5554, 899.5554, …
+$ E_ff_1                        &lt;dbl&gt; 754.2734, 754.2734, 754.2734, 754.2734, …
+$ E_total_1                     &lt;dbl&gt; 1653.829, 1653.829, 1653.829, 1653.829, …
+$ E_attn_2                      &lt;dbl&gt; 193.3634, 193.3634, 193.3634, 193.3634, …
+$ E_ff_2                        &lt;dbl&gt; 681.8126, 681.8126, 681.8126, 681.8126, …
+$ E_total_2                     &lt;dbl&gt; 875.176, 875.176, 875.176, 875.176, 875.…
+$ E_attn_3                      &lt;dbl&gt; -857.56, -857.56, -857.56, -857.56, -857…
+$ E_ff_3                        &lt;dbl&gt; 912.2293, 912.2293, 912.2293, 912.2293, …
+$ E_total_3                     &lt;dbl&gt; 54.66931, 54.66931, 54.66931, 54.66931, …
+$ E_attn_4                      &lt;dbl&gt; -1387.093, -1387.093, -1387.093, -1387.0…
+$ E_ff_4                        &lt;dbl&gt; 933.6293, 933.6293, 933.6293, 933.6293, …
+$ E_total_4                     &lt;dbl&gt; -453.4639, -453.4639, -453.4639, -453.46…
+$ E_attn_5                      &lt;dbl&gt; -1560.751, -1560.751, -1560.751, -1560.7…
+$ E_ff_5                        &lt;dbl&gt; 797.5134, 797.5134, 797.5134, 797.5134, …
+$ E_total_5                     &lt;dbl&gt; -763.2378, -763.2378, -763.2378, -763.23…
+$ E_attn_6                      &lt;dbl&gt; -1449.552, -1449.552, -1449.552, -1449.5…
+$ E_ff_6                        &lt;dbl&gt; 508.1186, 508.1186, 508.1186, 508.1186, …
+$ E_total_6                     &lt;dbl&gt; -941.433, -941.433, -941.433, -941.433, …
+$ E_attn_pred_0                 &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_ff_pred_0                   &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_total_pred_0                &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_attn_pred_sum_0             &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_ff_pred_sum_0               &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_total_pred_sum_0            &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ expected_score_pred_0         &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ entropy_pred_0                &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ expected_score_pred_sum_0     &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ entropy_pred_sum_0            &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_attn_pred_1                 &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_ff_pred_1                   &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_total_pred_1                &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_attn_pred_sum_1             &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_ff_pred_sum_1               &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_total_pred_sum_1            &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ expected_score_pred_1         &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ entropy_pred_1                &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ expected_score_pred_sum_1     &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ entropy_pred_sum_1            &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_attn_pred_2                 &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_ff_pred_2                   &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_total_pred_2                &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_attn_pred_sum_2             &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_ff_pred_sum_2               &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_total_pred_sum_2            &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ expected_score_pred_2         &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ entropy_pred_2                &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ expected_score_pred_sum_2     &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ entropy_pred_sum_2            &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_attn_pred_3                 &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_ff_pred_3                   &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_total_pred_3                &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_attn_pred_sum_3             &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_ff_pred_sum_3               &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_total_pred_sum_3            &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ expected_score_pred_3         &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ entropy_pred_3                &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ expected_score_pred_sum_3     &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ entropy_pred_sum_3            &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_attn_pred_4                 &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_ff_pred_4                   &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_total_pred_4                &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_attn_pred_sum_4             &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_ff_pred_sum_4               &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_total_pred_sum_4            &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ expected_score_pred_4         &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ entropy_pred_4                &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ expected_score_pred_sum_4     &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ entropy_pred_sum_4            &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_attn_pred_5                 &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_ff_pred_5                   &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_total_pred_5                &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_attn_pred_sum_5             &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_ff_pred_sum_5               &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_total_pred_sum_5            &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ expected_score_pred_5         &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ entropy_pred_5                &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ expected_score_pred_sum_5     &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ entropy_pred_sum_5            &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_attn_pred_6                 &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_ff_pred_6                   &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_total_pred_6                &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_attn_pred_sum_6             &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_ff_pred_sum_6               &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_total_pred_sum_6            &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ expected_score_pred_6         &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ entropy_pred_6                &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ expected_score_pred_sum_6     &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ entropy_pred_sum_6            &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_attn_token_0                &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_ff_token_0                  &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_total_token_0               &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_attn_token_sum_0            &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_ff_token_sum_0              &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_total_token_sum_0           &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_attn_token_1                &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_ff_token_1                  &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_total_token_1               &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_attn_token_sum_1            &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_ff_token_sum_1              &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_total_token_sum_1           &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_attn_token_2                &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_ff_token_2                  &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_total_token_2               &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_attn_token_sum_2            &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_ff_token_sum_2              &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_total_token_sum_2           &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_attn_token_3                &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_ff_token_3                  &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_total_token_3               &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_attn_token_sum_3            &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_ff_token_sum_3              &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_total_token_sum_3           &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_attn_token_4                &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_ff_token_4                  &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_total_token_4               &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_attn_token_sum_4            &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_ff_token_sum_4              &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_total_token_sum_4           &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_attn_token_5                &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_ff_token_5                  &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_total_token_5               &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_attn_token_sum_5            &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_ff_token_sum_5              &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_total_token_sum_5           &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_attn_token_6                &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_ff_token_6                  &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_total_token_6               &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_attn_token_sum_6            &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_ff_token_sum_6              &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ E_total_token_sum_6           &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ attn_entropy_gpt2_pred_1      &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ attn_entropy_gpt2_pred_sum_1  &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ attn_entropy_gpt2_pred_2      &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ attn_entropy_gpt2_pred_sum_2  &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ attn_entropy_gpt2_pred_3      &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ attn_entropy_gpt2_pred_sum_3  &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ attn_entropy_gpt2_pred_4      &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ attn_entropy_gpt2_pred_sum_4  &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ attn_entropy_gpt2_pred_5      &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ attn_entropy_gpt2_pred_sum_5  &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ attn_entropy_gpt2_pred_6      &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ attn_entropy_gpt2_pred_sum_6  &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ attn_entropy_gpt2_pred_7      &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ attn_entropy_gpt2_pred_sum_7  &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ attn_entropy_gpt2_pred_8      &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ attn_entropy_gpt2_pred_sum_8  &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ attn_entropy_gpt2_pred_9      &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ attn_entropy_gpt2_pred_sum_9  &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ attn_entropy_gpt2_pred_10     &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ attn_entropy_gpt2_pred_sum_10 &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ attn_entropy_gpt2_pred_11     &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ attn_entropy_gpt2_pred_sum_11 &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ attn_entropy_gpt2_pred_12     &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ attn_entropy_gpt2_pred_sum_12 &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ surprisal                     &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ surprisalgpt2                 &lt;dbl&gt; NA, NA, NA, NA, NA, NA, NA, NA, NA, NA, …
+$ WorkerId                      &lt;chr&gt; &quot;A3QJPB0NZU5PY1&quot;, &quot;A2RPQGUWVZPX7U&quot;, &quot;A11…
+$ WorkTimeInSeconds             &lt;int&gt; 3960, 2431, 1287, 2074, 2213, 2517, 3805…
+$ correct                       &lt;int&gt; 6, 5, 5, 6, 6, 6, 6, 6, 6, 5, 5, 6, 5, 6…
+$ RT                            &lt;int&gt; 924, 474, 272, 354, 577, 590, 1168, 463,…
+$ word_y                        &lt;chr&gt; &quot;If&quot;, &quot;If&quot;, &quot;If&quot;, &quot;If&quot;, &quot;If&quot;, &quot;If&quot;, &quot;If&quot;…
+$ nItem                         &lt;int&gt; 84, 84, 84, 84, 84, 84, 84, 84, 84, 84, …
+$ meanItemRT                    &lt;dbl&gt; 369.0119, 369.0119, 369.0119, 369.0119, …
+$ sdItemRT                      &lt;dbl&gt; 160.5799, 160.5799, 160.5799, 160.5799, …
+$ gmeanItemRT                   &lt;dbl&gt; 340.566, 340.566, 340.566, 340.566, 340.…
+$ gsdItemRT                     &lt;dbl&gt; 1.490513, 1.490513, 1.490513, 1.490513, …
+$ log_unigram                   &lt;dbl&gt; 18.62884, 18.62884, 18.62884, 18.62884, …
+$ log_bigram                    &lt;dbl&gt; 18.417, 18.417, 18.417, 18.417, 18.417, …
+$ word_length                   &lt;int&gt; 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2…</code></pre>
 </div>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb4"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="co">#print(merged_full, width=Inf, n=100)</span></span>
 <span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a></span>
@@ -2404,7 +2442,6 @@ $ word_length               &lt;int&gt; 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2
 <span id="cb4-8"><a href="#cb4-8" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb4-9"><a href="#cb4-9" aria-hidden="true" tabindex="-1"></a>merged_full<span class="sc">$</span>E_diff_total_0_5 <span class="ot">&lt;-</span> merged_full<span class="sc">$</span>E_total_0 <span class="sc">-</span> merged_full<span class="sc">$</span>E_total_5</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 </div>
-<p>Without zone for total pred bc correlated with energies:</p>
 <div class="cell">
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb5"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="fu">library</span>(lme4)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stderr">
@@ -2421,15 +2458,36 @@ Attaching package: &#39;Matrix&#39;</code></pre>
 </div>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb9"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a>merged_full <span class="ot">&lt;-</span> merged_full <span class="sc">%&gt;%</span> <span class="fu">filter</span>(<span class="sc">!</span><span class="fu">is.na</span>(surprisal), RT <span class="sc">&gt;</span> <span class="dv">0</span>)</span>
 <span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a>merged_full<span class="sc">$</span>E_total_pred_mean_5 <span class="ot">&lt;-</span> merged_full<span class="sc">$</span>E_total_pred_sum_5<span class="sc">/</span>merged_full<span class="sc">$</span>n_bpe</span>
-<span id="cb9-4"><a href="#cb9-4" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb9-5"><a href="#cb9-5" aria-hidden="true" tabindex="-1"></a>merged_full<span class="sc">$</span>E_total_pred_mean_6 <span class="ot">&lt;-</span> merged_full<span class="sc">$</span>E_total_pred_sum_6<span class="sc">/</span>merged_full<span class="sc">$</span>n_bpe</span>
-<span id="cb9-6"><a href="#cb9-6" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb9-7"><a href="#cb9-7" aria-hidden="true" tabindex="-1"></a><span class="co"># comparing without surprisal</span></span>
-<span id="cb9-8"><a href="#cb9-8" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb9-9"><a href="#cb9-9" aria-hidden="true" tabindex="-1"></a>m0z <span class="ot">&lt;-</span> <span class="fu">lmer</span>(<span class="fu">log</span>(RT) <span class="sc">~</span> <span class="dv">1</span> <span class="sc">+</span> surprisal <span class="sc">+</span> zone <span class="sc">+</span> log_unigram <span class="sc">+</span> log_bigram <span class="sc">+</span> word_length <span class="sc">+</span> (<span class="dv">1</span><span class="sc">|</span>WorkerId) <span class="sc">+</span> (<span class="dv">1</span><span class="sc">|</span>item), <span class="at">data=</span>merged_full)</span>
-<span id="cb9-10"><a href="#cb9-10" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb9-11"><a href="#cb9-11" aria-hidden="true" tabindex="-1"></a><span class="fu">print</span>(<span class="fu">summary</span>(m0z))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> (ONE_TOKEN) merged_full <span class="ot">&lt;-</span> merged_full <span class="sc">%&gt;%</span> <span class="fu">filter</span>(n_bpe <span class="sc">==</span> <span class="dv">1</span>) <span class="co"># only single-token words</span></span>
+<span id="cb9-4"><a href="#cb9-4" aria-hidden="true" tabindex="-1"></a><span class="co"># double check n_bpe==1 really is single-token: per-word mean energy must equal summed energy</span></span>
+<span id="cb9-5"><a href="#cb9-5" aria-hidden="true" tabindex="-1"></a><span class="cf">if</span> (ONE_TOKEN) <span class="fu">stopifnot</span>(<span class="st">&quot;n_bpe==1 kept a multi-token word (E total pred != sum)&quot;</span> <span class="ot">=</span></span>
+<span id="cb9-6"><a href="#cb9-6" aria-hidden="true" tabindex="-1"></a>  <span class="fu">all</span>(<span class="fu">abs</span>(merged_full<span class="sc">$</span>E_total_pred_5 <span class="sc">-</span> merged_full<span class="sc">$</span>E_total_pred_sum_5) <span class="sc">&lt;</span> <span class="fl">1e-6</span>))</span>
+<span id="cb9-7"><a href="#cb9-7" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-8"><a href="#cb9-8" aria-hidden="true" tabindex="-1"></a>merged_full<span class="sc">$</span>E_total_pred_mean_5 <span class="ot">&lt;-</span> merged_full<span class="sc">$</span>E_total_pred_sum_5<span class="sc">/</span>merged_full<span class="sc">$</span>n_bpe</span>
+<span id="cb9-9"><a href="#cb9-9" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-10"><a href="#cb9-10" aria-hidden="true" tabindex="-1"></a>merged_full<span class="sc">$</span>E_total_pred_mean_6 <span class="ot">&lt;-</span> merged_full<span class="sc">$</span>E_total_pred_sum_6<span class="sc">/</span>merged_full<span class="sc">$</span>n_bpe</span>
+<span id="cb9-11"><a href="#cb9-11" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-12"><a href="#cb9-12" aria-hidden="true" tabindex="-1"></a><span class="co"># per-word mean entropy (summed over tokens / n_bpe), mirroring the mean-energy measures above</span></span>
+<span id="cb9-13"><a href="#cb9-13" aria-hidden="true" tabindex="-1"></a>merged_full<span class="sc">$</span>entropy_pred_mean_5 <span class="ot">&lt;-</span> merged_full<span class="sc">$</span>entropy_pred_sum_5<span class="sc">/</span>merged_full<span class="sc">$</span>n_bpe</span>
+<span id="cb9-14"><a href="#cb9-14" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-15"><a href="#cb9-15" aria-hidden="true" tabindex="-1"></a>merged_full<span class="sc">$</span>entropy_pred_mean_6 <span class="ot">&lt;-</span> merged_full<span class="sc">$</span>entropy_pred_sum_6<span class="sc">/</span>merged_full<span class="sc">$</span>n_bpe</span>
+<span id="cb9-16"><a href="#cb9-16" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-17"><a href="#cb9-17" aria-hidden="true" tabindex="-1"></a><span class="co"># per-word mean GPT-2 attention entropy for the last two GPT-2 layers (11, 12), same mean construction</span></span>
+<span id="cb9-18"><a href="#cb9-18" aria-hidden="true" tabindex="-1"></a>merged_full<span class="sc">$</span>attn_entropy_gpt2_pred_mean_11 <span class="ot">&lt;-</span> merged_full<span class="sc">$</span>attn_entropy_gpt2_pred_sum_11<span class="sc">/</span>merged_full<span class="sc">$</span>n_bpe</span>
+<span id="cb9-19"><a href="#cb9-19" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-20"><a href="#cb9-20" aria-hidden="true" tabindex="-1"></a>merged_full<span class="sc">$</span>attn_entropy_gpt2_pred_mean_12 <span class="ot">&lt;-</span> merged_full<span class="sc">$</span>attn_entropy_gpt2_pred_sum_12<span class="sc">/</span>merged_full<span class="sc">$</span>n_bpe</span>
+<span id="cb9-21"><a href="#cb9-21" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-22"><a href="#cb9-22" aria-hidden="true" tabindex="-1"></a><span class="co"># GPT-2 attention entropy averaged over ALL layers: sum the per-layer (summed-over-token)</span></span>
+<span id="cb9-23"><a href="#cb9-23" aria-hidden="true" tabindex="-1"></a><span class="co"># entropies, divide by the number of layers, then by n_bpe for the per-word mean</span></span>
+<span id="cb9-24"><a href="#cb9-24" aria-hidden="true" tabindex="-1"></a>attn_all_cols <span class="ot">&lt;-</span> <span class="fu">grep</span>(<span class="st">&quot;^attn_entropy_gpt2_pred_sum_[0-9]+$&quot;</span>, <span class="fu">names</span>(merged_full), <span class="at">value =</span> <span class="cn">TRUE</span>)</span>
+<span id="cb9-25"><a href="#cb9-25" aria-hidden="true" tabindex="-1"></a>merged_full<span class="sc">$</span>attn_entropy_gpt2_pred_mean_all <span class="ot">&lt;-</span></span>
+<span id="cb9-26"><a href="#cb9-26" aria-hidden="true" tabindex="-1"></a>  <span class="fu">rowSums</span>(<span class="fu">as.data.frame</span>(merged_full)[, attn_all_cols, <span class="at">drop =</span> <span class="cn">FALSE</span>]) <span class="sc">/</span> <span class="fu">length</span>(attn_all_cols) <span class="sc">/</span> merged_full<span class="sc">$</span>n_bpe</span>
+<span id="cb9-27"><a href="#cb9-27" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-28"><a href="#cb9-28" aria-hidden="true" tabindex="-1"></a><span class="co"># comparing without surprisal</span></span>
+<span id="cb9-29"><a href="#cb9-29" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-30"><a href="#cb9-30" aria-hidden="true" tabindex="-1"></a>m0z <span class="ot">&lt;-</span> <span class="fu">lmer</span>(<span class="fu">log</span>(RT) <span class="sc">~</span> <span class="dv">1</span> <span class="sc">+</span> surprisal <span class="sc">+</span> zone <span class="sc">+</span> log_unigram <span class="sc">+</span> log_bigram <span class="sc">+</span> word_length <span class="sc">+</span> (<span class="dv">1</span><span class="sc">|</span>WorkerId) <span class="sc">+</span> (<span class="dv">1</span><span class="sc">|</span>item), <span class="at">data=</span>merged_full)</span>
+<span id="cb9-31"><a href="#cb9-31" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-32"><a href="#cb9-32" aria-hidden="true" tabindex="-1"></a><span class="fu">print</span>(<span class="fu">summary</span>(m0z))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stdout">
 <pre><code>Linear mixed model fit by REML [&#39;lmerMod&#39;]
 Formula: 
@@ -2437,35 +2495,35 @@ log(RT) ~ 1 + surprisal + zone + log_unigram + log_bigram + word_length +
     (1 | WorkerId) + (1 | item)
    Data: merged_full
 
-REML criterion at convergence: 267438.1
+REML criterion at convergence: 267419.9
 
 Scaled residuals: 
     Min      1Q  Median      3Q     Max 
--6.4905 -0.5870 -0.1367  0.3957  9.2076 
+-6.4601 -0.5873 -0.1366  0.3959  9.1834 
 
 Random effects:
  Groups   Name        Variance  Std.Dev.
- WorkerId (Intercept) 0.0624001 0.24980 
- item     (Intercept) 0.0008076 0.02842 
- Residual             0.0854338 0.29229 
+ WorkerId (Intercept) 0.0623954 0.24979 
+ item     (Intercept) 0.0008049 0.02837 
+ Residual             0.0854316 0.29229 
 Number of obs: 703720, groups:  WorkerId, 180; item, 10
 
 Fixed effects:
               Estimate Std. Error t value
-(Intercept)  5.839e+00  2.105e-02  277.41
-surprisal    4.797e-03  1.443e-04   33.23
-zone        -1.615e-04  1.421e-06 -113.66
-log_unigram -3.165e-03  1.713e-04  -18.47
-log_bigram  -1.962e-03  1.081e-04  -18.15
-word_length  3.575e-03  2.253e-04   15.87
+(Intercept)  5.818e+00  2.110e-02  275.80
+surprisal    4.964e-03  1.482e-04   33.51
+zone        -1.613e-04  1.421e-06 -113.48
+log_unigram -2.384e-03  1.790e-04  -13.32
+log_bigram  -1.814e-03  1.091e-04  -16.63
+word_length  3.553e-03  2.254e-04   15.76
 
 Correlation of Fixed Effects:
             (Intr) srprsl zone   lg_ngr lg_bgr
-surprisal   -0.077                            
-zone        -0.032  0.042                     
-log_unigram -0.155  0.273  0.014              
-log_bigram  -0.014  0.212  0.024 -0.403       
-word_length -0.126 -0.138 -0.003  0.559 -0.007</code></pre>
+surprisal   -0.106                            
+zone        -0.034  0.047                     
+log_unigram -0.169  0.389  0.020              
+log_bigram  -0.024  0.249  0.027 -0.341       
+word_length -0.121 -0.140 -0.004  0.516 -0.013</code></pre>
 </div>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb11"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a>m0zgpt2 <span class="ot">&lt;-</span> <span class="fu">lmer</span>(<span class="fu">log</span>(RT) <span class="sc">~</span> <span class="dv">1</span> <span class="sc">+</span> surprisalgpt2 <span class="sc">+</span> zone <span class="sc">+</span> log_unigram <span class="sc">+</span> log_bigram <span class="sc">+</span> word_length <span class="sc">+</span> (<span class="dv">1</span><span class="sc">|</span>WorkerId) <span class="sc">+</span> (<span class="dv">1</span><span class="sc">|</span>item), <span class="at">data=</span>merged_full)</span>
 <span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a></span>
@@ -2515,35 +2573,35 @@ Formula: log(RT) ~ 1 + E_total_pred_mean_5 + zone + log_unigram + log_bigram +
     word_length + (1 | WorkerId) + (1 | item)
    Data: merged_full
 
-REML criterion at convergence: 268140.9
+REML criterion at convergence: 268223.4
 
 Scaled residuals: 
     Min      1Q  Median      3Q     Max 
--6.4978 -0.5875 -0.1371  0.3960  9.1567 
+-6.5099 -0.5874 -0.1368  0.3960  9.1546 
 
 Random effects:
  Groups   Name        Variance  Std.Dev.
- WorkerId (Intercept) 0.0624344 0.24987 
- item     (Intercept) 0.0009163 0.03027 
- Residual             0.0855184 0.29244 
+ WorkerId (Intercept) 0.0624473 0.24989 
+ item     (Intercept) 0.0008377 0.02894 
+ Residual             0.0855282 0.29245 
 Number of obs: 703720, groups:  WorkerId, 180; item, 10
 
 Fixed effects:
                       Estimate Std. Error t value
-(Intercept)          6.064e+00  2.287e-02 265.159
-E_total_pred_mean_5  2.101e-04  1.043e-05  20.157
-zone                 1.197e-05  8.822e-06   1.357
-log_unigram         -4.007e-03  1.687e-04 -23.758
-log_bigram          -3.590e-03  1.141e-04 -31.466
-word_length          4.805e-03  2.235e-04  21.496
+(Intercept)          5.926e+00  2.114e-02  280.31
+E_total_pred_mean_5  4.079e-05  2.257e-06   18.08
+zone                -7.876e-05  4.900e-06  -16.07
+log_unigram         -3.901e-03  1.710e-04  -22.81
+log_bigram          -3.547e-03  1.151e-04  -30.82
+word_length          4.769e-03  2.235e-04   21.34
 
 Correlation of Fixed Effects:
             (Intr) E____5 zone   lg_ngr lg_bgr
-E_ttl_pr__5  0.370                            
-zone         0.361  0.987                     
-log_unigram -0.048  0.209  0.207              
-log_bigram  -0.137 -0.376 -0.369 -0.523       
-word_length -0.111  0.044  0.044  0.620  0.005</code></pre>
+E_ttl_pr__5  0.085                            
+zone         0.073  0.957                     
+log_unigram -0.111  0.265  0.254              
+log_bigram  -0.031 -0.395 -0.374 -0.539       
+word_length -0.134  0.040  0.039  0.613  0.005</code></pre>
 </div>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb15"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb15-1"><a href="#cb15-1" aria-hidden="true" tabindex="-1"></a>m0<span class="fl">.2</span>z <span class="ot">&lt;-</span> <span class="fu">lmer</span>(<span class="fu">log</span>(RT) <span class="sc">~</span> <span class="dv">1</span> <span class="sc">+</span> E_total_pred_mean_6 <span class="sc">+</span> zone <span class="sc">+</span> log_unigram <span class="sc">+</span> log_bigram <span class="sc">+</span> word_length <span class="sc">+</span> (<span class="dv">1</span><span class="sc">|</span>WorkerId) <span class="sc">+</span> (<span class="dv">1</span><span class="sc">|</span>item), <span class="at">data=</span>merged_full)</span>
 <span id="cb15-2"><a href="#cb15-2" aria-hidden="true" tabindex="-1"></a></span>
@@ -2554,35 +2612,35 @@ Formula: log(RT) ~ 1 + E_total_pred_mean_6 + zone + log_unigram + log_bigram +
     word_length + (1 | WorkerId) + (1 | item)
    Data: merged_full
 
-REML criterion at convergence: 268538.4
+REML criterion at convergence: 268550.5
 
 Scaled residuals: 
     Min      1Q  Median      3Q     Max 
--6.4913 -0.5875 -0.1374  0.3953  9.1821 
+-6.4942 -0.5875 -0.1372  0.3951  9.1800 
 
 Random effects:
- Groups   Name        Variance Std.Dev.
- WorkerId (Intercept) 0.062390 0.24978 
- item     (Intercept) 0.000803 0.02834 
- Residual             0.085566 0.29252 
+ Groups   Name        Variance  Std.Dev.
+ WorkerId (Intercept) 0.0623903 0.24978 
+ item     (Intercept) 0.0008192 0.02862 
+ Residual             0.0855679 0.29252 
 Number of obs: 703720, groups:  WorkerId, 180; item, 10
 
 Fixed effects:
                       Estimate Std. Error t value
-(Intercept)          5.884e+00  2.115e-02 278.183
-E_total_pred_mean_6 -6.392e-06  1.840e-06  -3.475
-zone                -1.667e-04  1.683e-06 -99.036
-log_unigram         -4.658e-03  1.659e-04 -28.084
-log_bigram          -2.733e-03  1.058e-04 -25.841
-word_length          4.626e-03  2.234e-04  20.707
+(Intercept)          5.893e+00  2.119e-02 278.076
+E_total_pred_mean_6  8.486e-08  1.819e-06   0.047
+zone                -1.635e-04  1.957e-06 -83.530
+log_unigram         -4.719e-03  1.651e-04 -28.585
+log_bigram          -2.726e-03  1.075e-04 -25.359
+word_length          4.608e-03  2.235e-04  20.621
 
 Correlation of Fixed Effects:
             (Intr) E____6 zone   lg_ngr lg_bgr
-E_ttl_pr__6  0.129                            
-zone         0.045  0.536                     
-log_unigram -0.151 -0.105 -0.054              
-log_bigram   0.006  0.022  0.025 -0.490       
-word_length -0.140 -0.024 -0.010  0.625  0.022</code></pre>
+E_ttl_pr__6  0.131                            
+zone         0.069  0.688                     
+log_unigram -0.134  0.035  0.026              
+log_bigram  -0.021 -0.179 -0.112 -0.489       
+word_length -0.141 -0.029 -0.018  0.624  0.028</code></pre>
 </div>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb17"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb17-1"><a href="#cb17-1" aria-hidden="true" tabindex="-1"></a>m0<span class="fl">.3</span>z <span class="ot">&lt;-</span> <span class="fu">lmer</span>(<span class="fu">log</span>(RT) <span class="sc">~</span> <span class="dv">1</span> <span class="sc">+</span> expected_score_pred_5 <span class="sc">+</span> zone <span class="sc">+</span> log_unigram <span class="sc">+</span> log_bigram <span class="sc">+</span> word_length <span class="sc">+</span> (<span class="dv">1</span><span class="sc">|</span>WorkerId) <span class="sc">+</span> (<span class="dv">1</span><span class="sc">|</span>item), <span class="at">data=</span>merged_full)</span>
 <span id="cb17-2"><a href="#cb17-2" aria-hidden="true" tabindex="-1"></a></span>
@@ -2594,74 +2652,74 @@ log(RT) ~ 1 + expected_score_pred_5 + zone + log_unigram + log_bigram +
     word_length + (1 | WorkerId) + (1 | item)
    Data: merged_full
 
-REML criterion at convergence: 268002.6
+REML criterion at convergence: 268039.4
 
 Scaled residuals: 
     Min      1Q  Median      3Q     Max 
--6.4976 -0.5874 -0.1371  0.3958  9.1581 
+-6.5284 -0.5875 -0.1368  0.3960  9.1331 
 
 Random effects:
  Groups   Name        Variance  Std.Dev.
- WorkerId (Intercept) 0.0624112 0.24982 
- item     (Intercept) 0.0008663 0.02943 
- Residual             0.0855016 0.29241 
+ WorkerId (Intercept) 0.0624425 0.24988 
+ item     (Intercept) 0.0008193 0.02862 
+ Residual             0.0855058 0.29241 
 Number of obs: 703720, groups:  WorkerId, 180; item, 10
 
 Fixed effects:
                         Estimate Std. Error t value
-(Intercept)            6.036e+00  2.199e-02  274.46
-expected_score_pred_5 -1.449e-04  6.204e-06  -23.36
-zone                  -9.282e-05  3.344e-06  -27.76
-log_unigram           -3.115e-03  1.786e-04  -17.44
-log_bigram            -4.348e-03  1.265e-04  -34.37
-word_length            4.858e-03  2.235e-04   21.73
+(Intercept)            5.950e+00  2.117e-02  281.09
+expected_score_pred_5 -4.732e-05  2.093e-06  -22.61
+zone                  -9.891e-05  3.192e-06  -30.98
+log_unigram           -3.091e-03  1.799e-04  -17.18
+log_bigram            -4.206e-03  1.244e-04  -33.82
+word_length            4.841e-03  2.235e-04   21.66
 
 Correlation of Fixed Effects:
             (Intr) ex___5 zone   lg_ngr lg_bgr
-expctd_s__5 -0.278                            
-zone         0.240 -0.905                     
-log_unigram -0.016 -0.384  0.349              
-log_bigram  -0.150  0.549 -0.492 -0.589       
-word_length -0.119 -0.048  0.045  0.595 -0.007</code></pre>
+expctd_s__5 -0.118                            
+zone         0.093 -0.896                     
+log_unigram -0.080 -0.400  0.359              
+log_bigram  -0.060  0.527 -0.466 -0.593       
+word_length -0.132 -0.046  0.042  0.591 -0.005</code></pre>
 </div>
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb19"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb19-1"><a href="#cb19-1" aria-hidden="true" tabindex="-1"></a>m0<span class="fl">.4</span>z <span class="ot">&lt;-</span> <span class="fu">lmer</span>(<span class="fu">log</span>(RT) <span class="sc">~</span> <span class="dv">1</span> <span class="sc">+</span> entropy_pred_5 <span class="sc">+</span> zone <span class="sc">+</span> log_unigram <span class="sc">+</span> log_bigram <span class="sc">+</span> word_length <span class="sc">+</span> (<span class="dv">1</span><span class="sc">|</span>WorkerId) <span class="sc">+</span> (<span class="dv">1</span><span class="sc">|</span>item), <span class="at">data=</span>merged_full)</span>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb19"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb19-1"><a href="#cb19-1" aria-hidden="true" tabindex="-1"></a>m0<span class="fl">.4</span>z <span class="ot">&lt;-</span> <span class="fu">lmer</span>(<span class="fu">log</span>(RT) <span class="sc">~</span> <span class="dv">1</span> <span class="sc">+</span> entropy_pred_mean_5 <span class="sc">+</span> zone <span class="sc">+</span> log_unigram <span class="sc">+</span> log_bigram <span class="sc">+</span> word_length <span class="sc">+</span> (<span class="dv">1</span><span class="sc">|</span>WorkerId) <span class="sc">+</span> (<span class="dv">1</span><span class="sc">|</span>item), <span class="at">data=</span>merged_full)</span>
 <span id="cb19-2"><a href="#cb19-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb19-3"><a href="#cb19-3" aria-hidden="true" tabindex="-1"></a><span class="fu">print</span>(<span class="fu">summary</span>(m0<span class="fl">.4</span>z))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stdout">
 <pre><code>Linear mixed model fit by REML [&#39;lmerMod&#39;]
-Formula: log(RT) ~ 1 + entropy_pred_5 + zone + log_unigram + log_bigram +  
+Formula: log(RT) ~ 1 + entropy_pred_mean_5 + zone + log_unigram + log_bigram +  
     word_length + (1 | WorkerId) + (1 | item)
    Data: merged_full
 
-REML criterion at convergence: 268505.9
+REML criterion at convergence: 268536.4
 
 Scaled residuals: 
     Min      1Q  Median      3Q     Max 
--6.4952 -0.5873 -0.1375  0.3953  9.1694 
+-6.4935 -0.5875 -0.1373  0.3951  9.1785 
 
 Random effects:
- Groups   Name        Variance  Std.Dev.
- WorkerId (Intercept) 0.0623703 0.24974 
- item     (Intercept) 0.0008282 0.02878 
- Residual             0.0855634 0.29251 
+ Groups   Name        Variance Std.Dev.
+ WorkerId (Intercept) 0.062387 0.24977 
+ item     (Intercept) 0.000819 0.02862 
+ Residual             0.085567 0.29252 
 Number of obs: 703720, groups:  WorkerId, 180; item, 10
 
 Fixed effects:
-                 Estimate Std. Error t value
-(Intercept)     5.885e+00  2.107e-02 279.257
-entropy_pred_5  4.939e-04  8.116e-05   6.086
-zone           -1.701e-04  1.785e-06 -95.319
-log_unigram    -4.530e-03  1.678e-04 -26.992
-log_bigram     -2.938e-03  1.114e-04 -26.375
-word_length     4.636e-03  2.234e-04  20.754
+                      Estimate Std. Error  t value
+(Intercept)          5.892e+00  2.102e-02  280.276
+entropy_pred_mean_5  5.618e-04  2.820e-04    1.992
+zone                -1.646e-04  1.521e-06 -108.221
+log_unigram         -4.686e-03  1.658e-04  -28.263
+log_bigram          -2.770e-03  1.082e-04  -25.608
+word_length          4.614e-03  2.234e-04   20.655
 
 Correlation of Fixed Effects:
-            (Intr) ent__5 zone   lg_ngr lg_bgr
-entrpy_pr_5 -0.064                            
-zone         0.016 -0.605                     
-log_unigram -0.149  0.184 -0.110              
-log_bigram   0.023 -0.315  0.202 -0.516       
-word_length -0.139  0.021 -0.010  0.619  0.015</code></pre>
+            (Intr) en___5 zone   lg_ngr lg_bgr
+entrpy_p__5 -0.032                            
+zone        -0.016 -0.357                     
+log_unigram -0.142  0.100 -0.033              
+log_bigram   0.010 -0.211  0.090 -0.498       
+word_length -0.139  0.013 -0.002  0.624  0.020</code></pre>
 </div>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb21"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb21-1"><a href="#cb21-1" aria-hidden="true" tabindex="-1"></a><span class="fu">anova</span>(m0z, m0zgpt2, m0<span class="fl">.1</span>z, m0<span class="fl">.2</span>z, m0<span class="fl">.3</span>z, m0<span class="fl">.4</span>z)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stderr">
@@ -2675,14 +2733,14 @@ m0zgpt2: log(RT) ~ 1 + surprisalgpt2 + zone + log_unigram + log_bigram + word_le
 m0.1z: log(RT) ~ 1 + E_total_pred_mean_5 + zone + log_unigram + log_bigram + word_length + (1 | WorkerId) + (1 | item)
 m0.2z: log(RT) ~ 1 + E_total_pred_mean_6 + zone + log_unigram + log_bigram + word_length + (1 | WorkerId) + (1 | item)
 m0.3z: log(RT) ~ 1 + expected_score_pred_5 + zone + log_unigram + log_bigram + word_length + (1 | WorkerId) + (1 | item)
-m0.4z: log(RT) ~ 1 + entropy_pred_5 + zone + log_unigram + log_bigram + word_length + (1 | WorkerId) + (1 | item)
-        npar    AIC    BIC  logLik deviance  Chisq Df Pr(&gt;Chisq)
-m0z        9 267361 267464 -133672   267343                     
-m0zgpt2    9 267342 267445 -133662   267324  18.89  0           
-m0.1z      9 268059 268162 -134020   268041   0.00  0           
-m0.2z      9 268453 268556 -134217   268435   0.00  0           
-m0.3z      9 267919 268023 -133951   267901 533.31  0           
-m0.4z      9 268428 268531 -134205   268410   0.00  0           </code></pre>
+m0.4z: log(RT) ~ 1 + entropy_pred_mean_5 + zone + log_unigram + log_bigram + word_length + (1 | WorkerId) + (1 | item)
+        npar    AIC    BIC  logLik deviance    Chisq Df Pr(&gt;Chisq)
+m0z        9 267343 267446 -133662   267325                       
+m0zgpt2    9 267342 267445 -133662   267324   0.7583  0           
+m0.1z      9 268138 268241 -134060   268120   0.0000  0           
+m0.2z      9 268465 268568 -134223   268447   0.0000  0           
+m0.3z      9 267954 268057 -133968   267936 510.8210  0           
+m0.4z      9 268461 268564 -134221   268443   0.0000  0           </code></pre>
 </div>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb24"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb24-1"><a href="#cb24-1" aria-hidden="true" tabindex="-1"></a><span class="co"># comparing with surprisal in one model</span></span>
 <span id="cb24-2"><a href="#cb24-2" aria-hidden="true" tabindex="-1"></a></span>
@@ -2695,37 +2753,37 @@ Formula: log(RT) ~ 1 + surprisal + E_total_pred_mean_5 + zone + log_unigram +
     log_bigram + word_length + (1 | WorkerId) + (1 | item)
    Data: merged_full
 
-REML criterion at convergence: 267188.4
+REML criterion at convergence: 267217.4
 
 Scaled residuals: 
     Min      1Q  Median      3Q     Max 
--6.4936 -0.5874 -0.1363  0.3963  9.1869 
+-6.4747 -0.5875 -0.1363  0.3964  9.1791 
 
 Random effects:
  Groups   Name        Variance  Std.Dev.
- WorkerId (Intercept) 0.0624361 0.24987 
- item     (Intercept) 0.0008909 0.02985 
- Residual             0.0854010 0.29223 
+ WorkerId (Intercept) 0.0624435 0.24989 
+ item     (Intercept) 0.0008226 0.02868 
+ Residual             0.0854042 0.29224 
 Number of obs: 703720, groups:  WorkerId, 180; item, 10
 
 Fixed effects:
                       Estimate Std. Error t value
-(Intercept)          5.982e+00  2.296e-02 260.545
-surprisal            4.522e-03  1.453e-04  31.129
-E_total_pred_mean_5  1.726e-04  1.049e-05  16.457
-zone                -1.750e-05  8.866e-06  -1.974
-log_unigram         -2.669e-03  1.739e-04 -15.347
-log_bigram          -2.717e-03  1.174e-04 -23.137
-word_length          3.796e-03  2.257e-04  16.817
+(Intercept)          5.849e+00  2.124e-02 275.360
+surprisal            4.757e-03  1.488e-04  31.977
+E_total_pred_mean_5  3.410e-05  2.265e-06  15.056
+zone                -9.055e-05  4.910e-06 -18.442
+log_unigram         -1.798e-03  1.831e-04  -9.821
+log_bigram          -2.540e-03  1.192e-04 -21.299
+word_length          3.731e-03  2.257e-04  16.535
 
 Correlation of Fixed Effects:
             (Intr) srprsl E____5 zone   lg_ngr lg_bgr
-surprisal   -0.114                                   
-E_ttl_pr__5  0.379 -0.115                            
-zone         0.369 -0.107  0.987                     
-log_unigram -0.074  0.247  0.173  0.173              
-log_bigram  -0.159  0.239 -0.390 -0.382 -0.433       
-word_length -0.093 -0.144  0.059  0.058  0.559 -0.030</code></pre>
+surprisal   -0.113                                   
+E_ttl_pr__5  0.095 -0.092                            
+zone         0.081 -0.075  0.957                     
+log_unigram -0.144  0.359  0.213  0.209              
+log_bigram  -0.060  0.264 -0.404 -0.380 -0.390       
+word_length -0.115 -0.144  0.053  0.049  0.515 -0.033</code></pre>
 </div>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb26"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb26-1"><a href="#cb26-1" aria-hidden="true" tabindex="-1"></a>m2z <span class="ot">&lt;-</span> <span class="fu">lmer</span>(<span class="fu">log</span>(RT) <span class="sc">~</span> <span class="dv">1</span> <span class="sc">+</span> surprisal <span class="sc">+</span> E_total_pred_mean_6 <span class="sc">+</span> zone <span class="sc">+</span> log_unigram <span class="sc">+</span> log_bigram <span class="sc">+</span> word_length <span class="sc">+</span> (<span class="dv">1</span><span class="sc">|</span>WorkerId) <span class="sc">+</span> (<span class="dv">1</span><span class="sc">|</span>item), <span class="at">data=</span>merged_full)</span>
 <span id="cb26-2"><a href="#cb26-2" aria-hidden="true" tabindex="-1"></a></span>
@@ -2736,82 +2794,41 @@ Formula: log(RT) ~ 1 + surprisal + E_total_pred_mean_6 + zone + log_unigram +
     log_bigram + word_length + (1 | WorkerId) + (1 | item)
    Data: merged_full
 
-REML criterion at convergence: 267453.1
+REML criterion at convergence: 267441.6
 
 Scaled residuals: 
     Min      1Q  Median      3Q     Max 
--6.4879 -0.5871 -0.1368  0.3960  9.2094 
+-6.4605 -0.5874 -0.1367  0.3959  9.1832 
 
 Random effects:
  Groups   Name        Variance  Std.Dev.
- WorkerId (Intercept) 0.0623973 0.24979 
- item     (Intercept) 0.0007949 0.02819 
- Residual             0.0854328 0.29229 
+ WorkerId (Intercept) 0.0623891 0.2498  
+ item     (Intercept) 0.0008011 0.0283  
+ Residual             0.0854314 0.2923  
 Number of obs: 703720, groups:  WorkerId, 180; item, 10
 
 Fixed effects:
                       Estimate Std. Error t value
-(Intercept)          5.831e+00  2.119e-02 275.136
-surprisal            4.792e-03  1.443e-04  33.196
-E_total_pred_mean_6 -5.667e-06  1.838e-06  -3.083
-zone                -1.643e-04  1.683e-06 -97.631
-log_unigram         -3.113e-03  1.722e-04 -18.083
-log_bigram          -1.970e-03  1.081e-04 -18.220
-word_length          3.592e-03  2.254e-04  15.937
+(Intercept)          5.814e+00  2.128e-02 273.157
+surprisal            4.977e-03  1.484e-04  33.549
+E_total_pred_mean_6 -3.063e-06  1.820e-06  -1.683
+zone                -1.636e-04  1.955e-06 -83.651
+log_unigram         -2.388e-03  1.790e-04 -13.344
+log_bigram          -1.779e-03  1.110e-04 -16.026
+word_length          3.561e-03  2.254e-04  15.796
 
 Correlation of Fixed Effects:
             (Intr) srprsl E____6 zone   lg_ngr lg_bgr
-surprisal   -0.075                                   
-E_ttl_pr__6  0.128  0.012                            
-zone         0.041  0.042  0.536                     
-log_unigram -0.166  0.270 -0.097 -0.041              
-log_bigram  -0.010  0.212  0.024  0.034 -0.404       
-word_length -0.128 -0.138 -0.025 -0.016  0.558 -0.008</code></pre>
+surprisal   -0.112                                   
+E_ttl_pr__6  0.135 -0.052                            
+zone         0.069 -0.002  0.687                     
+log_unigram -0.166  0.388  0.012  0.023              
+log_bigram  -0.048  0.254 -0.186 -0.109 -0.337       
+word_length -0.123 -0.138 -0.022 -0.017  0.516 -0.009</code></pre>
 </div>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb28"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb28-1"><a href="#cb28-1" aria-hidden="true" tabindex="-1"></a>m3z <span class="ot">&lt;-</span> <span class="fu">lmer</span>(<span class="fu">log</span>(RT) <span class="sc">~</span> <span class="dv">1</span> <span class="sc">+</span> surprisal <span class="sc">+</span> expected_score_pred_5 <span class="sc">+</span> zone <span class="sc">+</span> log_unigram <span class="sc">+</span> log_bigram <span class="sc">+</span> word_length <span class="sc">+</span> (<span class="dv">1</span><span class="sc">|</span>WorkerId) <span class="sc">+</span> (<span class="dv">1</span><span class="sc">|</span>item), <span class="at">data=</span>merged_full)</span>
 <span id="cb28-2"><a href="#cb28-2" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb28-3"><a href="#cb28-3" aria-hidden="true" tabindex="-1"></a><span class="fu">print</span>(<span class="fu">summary</span>(m2z))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
-<div class="cell-output cell-output-stdout">
-<pre><code>Linear mixed model fit by REML [&#39;lmerMod&#39;]
-Formula: log(RT) ~ 1 + surprisal + E_total_pred_mean_6 + zone + log_unigram +  
-    log_bigram + word_length + (1 | WorkerId) + (1 | item)
-   Data: merged_full
-
-REML criterion at convergence: 267453.1
-
-Scaled residuals: 
-    Min      1Q  Median      3Q     Max 
--6.4879 -0.5871 -0.1368  0.3960  9.2094 
-
-Random effects:
- Groups   Name        Variance  Std.Dev.
- WorkerId (Intercept) 0.0623973 0.24979 
- item     (Intercept) 0.0007949 0.02819 
- Residual             0.0854328 0.29229 
-Number of obs: 703720, groups:  WorkerId, 180; item, 10
-
-Fixed effects:
-                      Estimate Std. Error t value
-(Intercept)          5.831e+00  2.119e-02 275.136
-surprisal            4.792e-03  1.443e-04  33.196
-E_total_pred_mean_6 -5.667e-06  1.838e-06  -3.083
-zone                -1.643e-04  1.683e-06 -97.631
-log_unigram         -3.113e-03  1.722e-04 -18.083
-log_bigram          -1.970e-03  1.081e-04 -18.220
-word_length          3.592e-03  2.254e-04  15.937
-
-Correlation of Fixed Effects:
-            (Intr) srprsl E____6 zone   lg_ngr lg_bgr
-surprisal   -0.075                                   
-E_ttl_pr__6  0.128  0.012                            
-zone         0.041  0.042  0.536                     
-log_unigram -0.166  0.270 -0.097 -0.041              
-log_bigram  -0.010  0.212  0.024  0.034 -0.404       
-word_length -0.128 -0.138 -0.025 -0.016  0.558 -0.008</code></pre>
-</div>
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb30"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb30-1"><a href="#cb30-1" aria-hidden="true" tabindex="-1"></a>m4z <span class="ot">&lt;-</span> <span class="fu">lmer</span>(<span class="fu">log</span>(RT) <span class="sc">~</span> <span class="dv">1</span> <span class="sc">+</span> surprisal <span class="sc">+</span> entropy_pred_5 <span class="sc">+</span> zone <span class="sc">+</span> log_unigram <span class="sc">+</span> log_bigram <span class="sc">+</span> word_length <span class="sc">+</span> (<span class="dv">1</span><span class="sc">|</span>WorkerId) <span class="sc">+</span> (<span class="dv">1</span><span class="sc">|</span>item), <span class="at">data=</span>merged_full)</span>
-<span id="cb30-2"><a href="#cb30-2" aria-hidden="true" tabindex="-1"></a></span>
-<span id="cb30-3"><a href="#cb30-3" aria-hidden="true" tabindex="-1"></a><span class="fu">print</span>(<span class="fu">summary</span>(m3z))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<span id="cb28-3"><a href="#cb28-3" aria-hidden="true" tabindex="-1"></a><span class="fu">print</span>(<span class="fu">summary</span>(m3z))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stdout">
 <pre><code>Linear mixed model fit by REML [&#39;lmerMod&#39;]
 Formula: 
@@ -2819,37 +2836,78 @@ log(RT) ~ 1 + surprisal + expected_score_pred_5 + zone + log_unigram +
     log_bigram + word_length + (1 | WorkerId) + (1 | item)
    Data: merged_full
 
-REML criterion at convergence: 267144.3
+REML criterion at convergence: 267070.4
 
 Scaled residuals: 
     Min      1Q  Median      3Q     Max 
--6.4935 -0.5872 -0.1366  0.3965  9.1880 
+-6.4915 -0.5876 -0.1364  0.3966  9.1914 
 
 Random effects:
  Groups   Name        Variance  Std.Dev.
- WorkerId (Intercept) 0.0624140 0.24983 
- item     (Intercept) 0.0008452 0.02907 
- Residual             0.0853955 0.29223 
+ WorkerId (Intercept) 0.0624405 0.24988 
+ item     (Intercept) 0.0008077 0.02842 
+ Residual             0.0853864 0.29221 
 Number of obs: 703720, groups:  WorkerId, 180; item, 10
 
 Fixed effects:
                         Estimate Std. Error t value
-(Intercept)            5.955e+00  2.212e-02  269.25
-surprisal              4.336e-03  1.466e-04   29.57
-expected_score_pred_5 -1.120e-04  6.299e-06  -17.77
-zone                  -1.071e-04  3.376e-06  -31.72
-log_unigram           -2.075e-03  1.819e-04  -11.40
-log_bigram            -3.290e-03  1.314e-04  -25.04
-word_length            3.867e-03  2.259e-04   17.12
+(Intercept)            5.871e+00  2.129e-02 275.832
+surprisal              4.674e-03  1.489e-04  31.392
+expected_score_pred_5 -4.065e-05  2.102e-06 -19.335
+zone                  -1.059e-04  3.198e-06 -33.124
+log_unigram           -1.123e-03  1.904e-04  -5.894
+log_bigram            -3.140e-03  1.288e-04 -24.373
+word_length            3.815e-03  2.257e-04  16.898
 
 Correlation of Fixed Effects:
             (Intr) srprsl ex___5 zone   lg_ngr lg_bgr
-surprisal   -0.125                                   
-expctd_s__5 -0.294  0.177                            
-zone         0.254 -0.143 -0.907                     
-log_unigram -0.040  0.193 -0.337  0.311              
-log_bigram  -0.178  0.272  0.568 -0.507 -0.504       
-word_length -0.098 -0.148 -0.073  0.065  0.549 -0.047</code></pre>
+surprisal   -0.117                                   
+expctd_s__5 -0.129  0.101                            
+zone         0.100 -0.070 -0.896                     
+log_unigram -0.113  0.329 -0.343  0.315              
+log_bigram  -0.088  0.264  0.532 -0.467 -0.453       
+word_length -0.112 -0.145 -0.060  0.052  0.505 -0.043</code></pre>
+</div>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb30"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb30-1"><a href="#cb30-1" aria-hidden="true" tabindex="-1"></a>m4z <span class="ot">&lt;-</span> <span class="fu">lmer</span>(<span class="fu">log</span>(RT) <span class="sc">~</span> <span class="dv">1</span> <span class="sc">+</span> surprisal <span class="sc">+</span> entropy_pred_mean_5 <span class="sc">+</span> zone <span class="sc">+</span> log_unigram <span class="sc">+</span> log_bigram <span class="sc">+</span> word_length <span class="sc">+</span> (<span class="dv">1</span><span class="sc">|</span>WorkerId) <span class="sc">+</span> (<span class="dv">1</span><span class="sc">|</span>item), <span class="at">data=</span>merged_full)</span>
+<span id="cb30-2"><a href="#cb30-2" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb30-3"><a href="#cb30-3" aria-hidden="true" tabindex="-1"></a><span class="fu">print</span>(<span class="fu">summary</span>(m4z))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>Linear mixed model fit by REML [&#39;lmerMod&#39;]
+Formula: log(RT) ~ 1 + surprisal + entropy_pred_mean_5 + zone + log_unigram +  
+    log_bigram + word_length + (1 | WorkerId) + (1 | item)
+   Data: merged_full
+
+REML criterion at convergence: 267434.3
+
+Scaled residuals: 
+    Min      1Q  Median      3Q     Max 
+-6.4602 -0.5873 -0.1366  0.3959  9.1831 
+
+Random effects:
+ Groups   Name        Variance  Std.Dev.
+ WorkerId (Intercept) 0.0623956 0.24979 
+ item     (Intercept) 0.0008049 0.02837 
+ Residual             0.0854317 0.29229 
+Number of obs: 703720, groups:  WorkerId, 180; item, 10
+
+Fixed effects:
+                      Estimate Std. Error  t value
+(Intercept)          5.819e+00  2.110e-02  275.721
+surprisal            4.967e-03  1.485e-04   33.448
+entropy_pred_mean_5 -6.465e-05  2.824e-04   -0.229
+zone                -1.612e-04  1.523e-06 -105.816
+log_unigram         -2.387e-03  1.794e-04  -13.309
+log_bigram          -1.809e-03  1.119e-04  -16.170
+word_length          3.552e-03  2.254e-04   15.754
+
+Correlation of Fixed Effects:
+            (Intr) srprsl en___5 zone   lg_ngr lg_bgr
+surprisal   -0.104                                   
+entrpy_p__5 -0.025 -0.066                            
+zone        -0.023  0.067 -0.360                     
+log_unigram -0.170  0.383  0.067 -0.005              
+log_bigram  -0.018  0.257 -0.221  0.104 -0.346       
+word_length -0.122 -0.141  0.022 -0.011  0.516 -0.017</code></pre>
 </div>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb32"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb32-1"><a href="#cb32-1" aria-hidden="true" tabindex="-1"></a><span class="fu">anova</span>(m0z, m1z, m2z, m3z, m4z)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stderr">
@@ -2862,13 +2920,13 @@ m0z: log(RT) ~ 1 + surprisal + zone + log_unigram + log_bigram + word_length + (
 m1z: log(RT) ~ 1 + surprisal + E_total_pred_mean_5 + zone + log_unigram + log_bigram + word_length + (1 | WorkerId) + (1 | item)
 m2z: log(RT) ~ 1 + surprisal + E_total_pred_mean_6 + zone + log_unigram + log_bigram + word_length + (1 | WorkerId) + (1 | item)
 m3z: log(RT) ~ 1 + surprisal + expected_score_pred_5 + zone + log_unigram + log_bigram + word_length + (1 | WorkerId) + (1 | item)
-m4z: log(RT) ~ 1 + surprisal + entropy_pred_5 + zone + log_unigram + log_bigram + word_length + (1 | WorkerId) + (1 | item)
+m4z: log(RT) ~ 1 + surprisal + entropy_pred_mean_5 + zone + log_unigram + log_bigram + word_length + (1 | WorkerId) + (1 | item)
     npar    AIC    BIC  logLik deviance  Chisq Df Pr(&gt;Chisq)    
-m0z    9 267361 267464 -133672   267343                         
-m1z   10 267092 267207 -133536   267072 270.73  1  &lt; 2.2e-16 ***
-m2z   10 267354 267468 -133667   267334   0.00  0               
-m3z   10 267047 267162 -133514   267027 306.34  0               
-m4z   10 267360 267475 -133670   267340   0.00  0               
+m0z    9 267343 267446 -133662   267325                         
+m1z   10 267118 267233 -133549   267098 226.63  1  &lt; 2.2e-16 ***
+m2z   10 267342 267457 -133661   267322   0.00  0               
+m3z   10 266971 267086 -133476   266951 370.92  0               
+m4z   10 267345 267460 -133662   267325   0.00  0               
 ---
 Signif. codes:  0 &#39;***&#39; 0.001 &#39;**&#39; 0.01 &#39;*&#39; 0.05 &#39;.&#39; 0.1 &#39; &#39; 1</code></pre>
 </div>
@@ -2884,37 +2942,37 @@ log(RT) ~ 1 + surprisalgpt2 + E_total_pred_mean_5 + zone + log_unigram +
     log_bigram + word_length + (1 | WorkerId) + (1 | item)
    Data: merged_full
 
-REML criterion at convergence: 267171.8
+REML criterion at convergence: 267234.8
 
 Scaled residuals: 
     Min      1Q  Median      3Q     Max 
--6.4811 -0.5873 -0.1361  0.3963  9.1675 
+-6.4906 -0.5868 -0.1362  0.3964  9.1662 
 
 Random effects:
- Groups   Name        Variance  Std.Dev.
- WorkerId (Intercept) 0.0624358 0.24987 
- item     (Intercept) 0.0008915 0.02986 
- Residual             0.0853989 0.29223 
+ Groups   Name        Variance Std.Dev.
+ WorkerId (Intercept) 0.062446 0.24989 
+ item     (Intercept) 0.000826 0.02874 
+ Residual             0.085406 0.29224 
 Number of obs: 703720, groups:  WorkerId, 180; item, 10
 
 Fixed effects:
                       Estimate Std. Error t value
-(Intercept)          5.989e+00  2.293e-02  261.14
-surprisalgpt2        4.619e-03  1.471e-04   31.39
-E_total_pred_mean_5  1.719e-04  1.049e-05   16.39
-zone                -1.773e-05  8.866e-06   -2.00
-log_unigram         -2.908e-03  1.721e-04  -16.89
-log_bigram          -2.840e-03  1.165e-04  -24.38
-word_length          3.783e-03  2.257e-04   16.76
+(Intercept)          5.876e+00  2.117e-02  277.52
+surprisalgpt2        4.663e-03  1.471e-04   31.70
+E_total_pred_mean_5  3.277e-05  2.269e-06   14.44
+zone                -9.316e-05  4.917e-06  -18.95
+log_unigram         -2.822e-03  1.743e-04  -16.19
+log_bigram          -2.787e-03  1.175e-04  -23.72
+word_length          3.742e-03  2.257e-04   16.58
 
 Correlation of Fixed Effects:
             (Intr) srprs2 E____5 zone   lg_ngr lg_bgr
-surprslgpt2 -0.103                                   
-E_ttl_pr__5  0.378 -0.116                            
-zone         0.368 -0.107  0.987                     
-log_unigram -0.068  0.203  0.180  0.180              
-log_bigram  -0.155  0.205 -0.390 -0.381 -0.460       
-word_length -0.094 -0.144  0.060  0.058  0.572 -0.025</code></pre>
+surprslgpt2 -0.075                                   
+E_ttl_pr__5  0.093 -0.112                            
+zone         0.080 -0.092  0.957                     
+log_unigram -0.124  0.195  0.236  0.230              
+log_bigram  -0.046  0.204 -0.407 -0.384 -0.478       
+word_length -0.121 -0.144  0.055  0.052  0.567 -0.024</code></pre>
 </div>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb37"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb37-1"><a href="#cb37-1" aria-hidden="true" tabindex="-1"></a>m2z <span class="ot">&lt;-</span> <span class="fu">lmer</span>(<span class="fu">log</span>(RT) <span class="sc">~</span> <span class="dv">1</span> <span class="sc">+</span> surprisalgpt2 <span class="sc">+</span> E_total_pred_mean_6 <span class="sc">+</span> zone <span class="sc">+</span> log_unigram <span class="sc">+</span> log_bigram <span class="sc">+</span> word_length <span class="sc">+</span> (<span class="dv">1</span><span class="sc">|</span>WorkerId) <span class="sc">+</span> (<span class="dv">1</span><span class="sc">|</span>item), <span class="at">data=</span>merged_full)</span>
 <span id="cb37-2"><a href="#cb37-2" aria-hidden="true" tabindex="-1"></a></span>
@@ -2926,37 +2984,37 @@ log(RT) ~ 1 + surprisalgpt2 + E_total_pred_mean_6 + zone + log_unigram +
     log_bigram + word_length + (1 | WorkerId) + (1 | item)
    Data: merged_full
 
-REML criterion at convergence: 267429.9
+REML criterion at convergence: 267439.8
 
 Scaled residuals: 
     Min      1Q  Median      3Q     Max 
--6.4741 -0.5869 -0.1367  0.3958  9.1891 
+-6.4777 -0.5868 -0.1367  0.3958  9.1891 
 
 Random effects:
  Groups   Name        Variance  Std.Dev.
- WorkerId (Intercept) 0.0623970 0.24979 
- item     (Intercept) 0.0007935 0.02817 
- Residual             0.0854300 0.29228 
+ WorkerId (Intercept) 0.0623951 0.24979 
+ item     (Intercept) 0.0008047 0.02837 
+ Residual             0.0854312 0.29229 
 Number of obs: 703720, groups:  WorkerId, 180; item, 10
 
 Fixed effects:
                       Estimate Std. Error t value
-(Intercept)          5.837e+00  2.117e-02 275.664
-surprisalgpt2        4.903e-03  1.462e-04  33.544
-E_total_pred_mean_6 -6.824e-06  1.838e-06  -3.712
-zone                -1.645e-04  1.683e-06 -97.741
-log_unigram         -3.350e-03  1.703e-04 -19.676
-log_bigram          -2.104e-03  1.073e-04 -19.607
-word_length          3.581e-03  2.254e-04  15.887
+(Intercept)          5.842e+00  2.122e-02  275.35
+surprisalgpt2        4.917e-03  1.464e-04   33.58
+E_total_pred_mean_6 -3.605e-06  1.821e-06   -1.98
+zone                -1.638e-04  1.955e-06  -83.76
+log_unigram         -3.422e-03  1.694e-04  -20.20
+log_bigram          -2.056e-03  1.092e-04  -18.82
+word_length          3.571e-03  2.254e-04   15.84
 
 Correlation of Fixed Effects:
             (Intr) srprs2 E____6 zone   lg_ngr lg_bgr
-surprslgpt2 -0.066                                   
-E_ttl_pr__6  0.129 -0.007                            
-zone         0.042  0.039  0.535                     
-log_unigram -0.162  0.229 -0.103 -0.044              
-log_bigram  -0.006  0.175  0.021  0.032 -0.430       
-word_length -0.130 -0.138 -0.022 -0.016  0.570 -0.002</code></pre>
+surprslgpt2 -0.073                                   
+E_ttl_pr__6  0.134 -0.060                            
+zone         0.069 -0.005  0.687                     
+log_unigram -0.147  0.228  0.021  0.024              
+log_bigram  -0.034  0.183 -0.187 -0.111 -0.426       
+word_length -0.129 -0.137 -0.020 -0.017  0.571  0.002</code></pre>
 </div>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb39"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb39-1"><a href="#cb39-1" aria-hidden="true" tabindex="-1"></a>m3z <span class="ot">&lt;-</span> <span class="fu">lmer</span>(<span class="fu">log</span>(RT) <span class="sc">~</span> <span class="dv">1</span> <span class="sc">+</span> surprisalgpt2 <span class="sc">+</span> expected_score_pred_5 <span class="sc">+</span> zone <span class="sc">+</span> log_unigram <span class="sc">+</span> log_bigram <span class="sc">+</span> word_length <span class="sc">+</span> (<span class="dv">1</span><span class="sc">|</span>WorkerId) <span class="sc">+</span> (<span class="dv">1</span><span class="sc">|</span>item), <span class="at">data=</span>merged_full)</span>
 <span id="cb39-2"><a href="#cb39-2" aria-hidden="true" tabindex="-1"></a></span>
@@ -2967,78 +3025,79 @@ Formula: log(RT) ~ 1 + surprisalgpt2 + expected_score_pred_5 + zone +
     log_unigram + log_bigram + word_length + (1 | WorkerId) +      (1 | item)
    Data: merged_full
 
-REML criterion at convergence: 267131.1
+REML criterion at convergence: 267087
 
 Scaled residuals: 
     Min      1Q  Median      3Q     Max 
--6.4815 -0.5872 -0.1363  0.3966  9.1695 
+-6.5070 -0.5870 -0.1363  0.3967  9.1580 
 
 Random effects:
  Groups   Name        Variance  Std.Dev.
- WorkerId (Intercept) 0.0624136 0.24983 
- item     (Intercept) 0.0008461 0.02909 
- Residual             0.0853939 0.29222 
+ WorkerId (Intercept) 0.0624438 0.24989 
+ item     (Intercept) 0.0008114 0.02849 
+ Residual             0.0853884 0.29221 
 Number of obs: 703720, groups:  WorkerId, 180; item, 10
 
 Fixed effects:
                         Estimate Std. Error t value
-(Intercept)            5.961e+00  2.209e-02  269.86
-surprisalgpt2          4.427e-03  1.486e-04   29.80
-expected_score_pred_5 -1.110e-04  6.303e-06  -17.61
-zone                  -1.072e-04  3.376e-06  -31.75
-log_unigram           -2.312e-03  1.805e-04  -12.81
-log_bigram            -3.400e-03  1.304e-04  -26.08
-word_length            3.854e-03  2.259e-04   17.06
+(Intercept)            5.898e+00  2.121e-02  278.00
+surprisalgpt2          4.579e-03  1.471e-04   31.13
+expected_score_pred_5 -3.976e-05  2.106e-06  -18.88
+zone                  -1.070e-04  3.201e-06  -33.43
+log_unigram           -2.133e-03  1.824e-04  -11.69
+log_bigram            -3.381e-03  1.271e-04  -26.61
+word_length            3.826e-03  2.257e-04   16.95
 
 Correlation of Fixed Effects:
             (Intr) srprs2 ex___5 zone   lg_ngr lg_bgr
-surprslgpt2 -0.114                                   
-expctd_s__5 -0.293  0.180                            
-zone         0.252 -0.143 -0.907                     
-log_unigram -0.033  0.149 -0.347  0.320              
-log_bigram  -0.173  0.244  0.568 -0.507 -0.529       
-word_length -0.100 -0.149 -0.073  0.065  0.560 -0.043</code></pre>
+surprslgpt2 -0.079                                   
+expctd_s__5 -0.126  0.115                            
+zone         0.099 -0.081 -0.896                     
+log_unigram -0.092  0.169 -0.372  0.339              
+log_bigram  -0.075  0.208  0.536 -0.471 -0.536       
+word_length -0.118 -0.144 -0.062  0.054  0.552 -0.035</code></pre>
 </div>
-<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb41"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb41-1"><a href="#cb41-1" aria-hidden="true" tabindex="-1"></a>m4z <span class="ot">&lt;-</span> <span class="fu">lmer</span>(<span class="fu">log</span>(RT) <span class="sc">~</span> <span class="dv">1</span> <span class="sc">+</span> surprisalgpt2 <span class="sc">+</span> entropy_pred_5 <span class="sc">+</span> zone <span class="sc">+</span> log_unigram <span class="sc">+</span> log_bigram <span class="sc">+</span> word_length <span class="sc">+</span> (<span class="dv">1</span><span class="sc">|</span>WorkerId) <span class="sc">+</span> (<span class="dv">1</span><span class="sc">|</span>item), <span class="at">data=</span>merged_full)</span>
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb41"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb41-1"><a href="#cb41-1" aria-hidden="true" tabindex="-1"></a>m4z <span class="ot">&lt;-</span> <span class="fu">lmer</span>(<span class="fu">log</span>(RT) <span class="sc">~</span> <span class="dv">1</span> <span class="sc">+</span> surprisalgpt2 <span class="sc">+</span> entropy_pred_mean_5 <span class="sc">+</span> zone <span class="sc">+</span> log_unigram <span class="sc">+</span> log_bigram <span class="sc">+</span> word_length <span class="sc">+</span> (<span class="dv">1</span><span class="sc">|</span>WorkerId) <span class="sc">+</span> (<span class="dv">1</span><span class="sc">|</span>item), <span class="at">data=</span>merged_full)</span>
 <span id="cb41-2"><a href="#cb41-2" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb41-3"><a href="#cb41-3" aria-hidden="true" tabindex="-1"></a><span class="fu">print</span>(<span class="fu">summary</span>(m4z))</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stdout">
 <pre><code>Linear mixed model fit by REML [&#39;lmerMod&#39;]
-Formula: log(RT) ~ 1 + surprisalgpt2 + entropy_pred_5 + zone + log_unigram +  
+Formula: 
+log(RT) ~ 1 + surprisalgpt2 + entropy_pred_mean_5 + zone + log_unigram +  
     log_bigram + word_length + (1 | WorkerId) + (1 | item)
    Data: merged_full
 
-REML criterion at convergence: 267432.8
+REML criterion at convergence: 267433.6
 
 Scaled residuals: 
     Min      1Q  Median      3Q     Max 
--6.4776 -0.5869 -0.1366  0.3958  9.1837 
+-6.4772 -0.5867 -0.1366  0.3958  9.1870 
 
 Random effects:
- Groups   Name        Variance  Std.Dev.
- WorkerId (Intercept) 0.0623938 0.24979 
- item     (Intercept) 0.0008119 0.02849 
- Residual             0.0854312 0.29229 
+ Groups   Name        Variance Std.Dev.
+ WorkerId (Intercept) 0.062400 0.24980 
+ item     (Intercept) 0.000809 0.02844 
+ Residual             0.085432 0.29229 
 Number of obs: 703720, groups:  WorkerId, 180; item, 10
 
 Fixed effects:
-                 Estimate Std. Error t value
-(Intercept)     5.845e+00  2.107e-02 277.375
-surprisalgpt2   4.865e-03  1.474e-04  33.010
-entropy_pred_5  1.485e-04  8.177e-05   1.816
-zone           -1.631e-04  1.796e-06 -90.846
-log_unigram    -3.368e-03  1.714e-04 -19.654
-log_bigram     -2.165e-03  1.138e-04 -19.028
-word_length     3.578e-03  2.255e-04  15.866
+                      Estimate Std. Error  t value
+(Intercept)          5.847e+00  2.104e-02  277.886
+surprisalgpt2        4.900e-03  1.464e-04   33.459
+entropy_pred_mean_5 -1.386e-05  2.823e-04   -0.049
+zone                -1.611e-04  1.523e-06 -105.751
+log_unigram         -3.416e-03  1.700e-04  -20.101
+log_bigram          -2.095e-03  1.100e-04  -19.050
+word_length          3.562e-03  2.254e-04   15.803
 
 Correlation of Fixed Effects:
-            (Intr) srprs2 ent__5 zone   lg_ngr lg_bgr
-surprslgpt2 -0.058                                   
-entrpy_pr_5 -0.056 -0.128                            
-zone         0.009  0.118 -0.611                     
-log_unigram -0.157  0.205  0.153 -0.082              
-log_bigram   0.011  0.206 -0.332  0.221 -0.451       
-word_length -0.129 -0.142  0.039 -0.027  0.570 -0.015</code></pre>
+            (Intr) srprs2 en___5 zone   lg_ngr lg_bgr
+surprslgpt2 -0.064                                   
+entrpy_p__5 -0.028 -0.061                            
+zone        -0.020  0.069 -0.359                     
+log_unigram -0.152  0.223  0.083 -0.017              
+log_bigram  -0.002  0.184 -0.219  0.101 -0.436       
+word_length -0.128 -0.139  0.021 -0.012  0.571 -0.007</code></pre>
 </div>
 <div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb43"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb43-1"><a href="#cb43-1" aria-hidden="true" tabindex="-1"></a><span class="fu">anova</span>(m0zgpt2, m1z, m2z, m3z, m4z)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
 <div class="cell-output cell-output-stderr">
@@ -3051,15 +3110,202 @@ m0zgpt2: log(RT) ~ 1 + surprisalgpt2 + zone + log_unigram + log_bigram + word_le
 m1z: log(RT) ~ 1 + surprisalgpt2 + E_total_pred_mean_5 + zone + log_unigram + log_bigram + word_length + (1 | WorkerId) + (1 | item)
 m2z: log(RT) ~ 1 + surprisalgpt2 + E_total_pred_mean_6 + zone + log_unigram + log_bigram + word_length + (1 | WorkerId) + (1 | item)
 m3z: log(RT) ~ 1 + surprisalgpt2 + expected_score_pred_5 + zone + log_unigram + log_bigram + word_length + (1 | WorkerId) + (1 | item)
-m4z: log(RT) ~ 1 + surprisalgpt2 + entropy_pred_5 + zone + log_unigram + log_bigram + word_length + (1 | WorkerId) + (1 | item)
+m4z: log(RT) ~ 1 + surprisalgpt2 + entropy_pred_mean_5 + zone + log_unigram + log_bigram + word_length + (1 | WorkerId) + (1 | item)
         npar    AIC    BIC  logLik deviance  Chisq Df Pr(&gt;Chisq)    
 m0zgpt2    9 267342 267445 -133662   267324                         
-m1z       10 267076 267190 -133528   267056 268.38  1  &lt; 2.2e-16 ***
-m2z       10 267330 267445 -133655   267310   0.00  0               
-m3z       10 267034 267149 -133507   267014 296.36  0               
-m4z       10 267341 267456 -133660   267321   0.00  0               
+m1z       10 267136 267250 -133558   267116 208.48  1  &lt; 2.2e-16 ***
+m2z       10 267340 267455 -133660   267320   0.00  0               
+m3z       10 266988 267102 -133484   266968 352.54  0               
+m4z       10 267344 267459 -133662   267324   0.00  0               
 ---
 Signif. codes:  0 &#39;***&#39; 0.001 &#39;**&#39; 0.01 &#39;*&#39; 0.05 &#39;.&#39; 0.1 &#39; &#39; 1</code></pre>
+</div>
+</div>
+<p>Capture NSC table rows</p>
+<p>The chunk below re-fits the same model set as the UCL analysis (surprisal, surprisal-GPT2, energy L5/L6, entropy L5/L6, and their combinations) and saves the effect sign + log-likelihood of each to <code>nsc_table_rows&lt;suffix&gt;.rds</code>, so <code>ucl_model_analysis_full.qmd</code> can slot these into the NSC column of the merged results table.</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb46"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb46-1"><a href="#cb46-1" aria-hidden="true" tabindex="-1"></a><span class="co"># tbl_row: effect sign (+/-/0 by |t|&gt;1.96) and ML log-likelihood for a fitted model</span></span>
+<span id="cb46-2"><a href="#cb46-2" aria-hidden="true" tabindex="-1"></a>tbl_row <span class="ot">&lt;-</span> <span class="cf">function</span>(model, terms) {</span>
+<span id="cb46-3"><a href="#cb46-3" aria-hidden="true" tabindex="-1"></a>  <span class="cf">if</span> (<span class="fu">isTRUE</span>(lme4<span class="sc">::</span><span class="fu">isREML</span>(model))) model <span class="ot">&lt;-</span> <span class="fu">update</span>(model, <span class="at">REML =</span> <span class="cn">FALSE</span>)</span>
+<span id="cb46-4"><a href="#cb46-4" aria-hidden="true" tabindex="-1"></a>  co <span class="ot">&lt;-</span> <span class="fu">summary</span>(model)<span class="sc">$</span>coefficients</span>
+<span id="cb46-5"><a href="#cb46-5" aria-hidden="true" tabindex="-1"></a>  signs <span class="ot">&lt;-</span> <span class="fu">vapply</span>(terms, <span class="cf">function</span>(t) {</span>
+<span id="cb46-6"><a href="#cb46-6" aria-hidden="true" tabindex="-1"></a>    est <span class="ot">&lt;-</span> co[t, <span class="st">&quot;Estimate&quot;</span>]; tval <span class="ot">&lt;-</span> co[t, <span class="st">&quot;t value&quot;</span>]</span>
+<span id="cb46-7"><a href="#cb46-7" aria-hidden="true" tabindex="-1"></a>    <span class="cf">if</span> (<span class="fu">abs</span>(tval) <span class="sc">&lt;</span> <span class="fl">1.96</span>) <span class="st">&quot;0&quot;</span> <span class="cf">else</span> <span class="cf">if</span> (est <span class="sc">&gt;</span> <span class="dv">0</span>) <span class="st">&quot;+&quot;</span> <span class="cf">else</span> <span class="st">&quot;-&quot;</span></span>
+<span id="cb46-8"><a href="#cb46-8" aria-hidden="true" tabindex="-1"></a>  }, <span class="fu">character</span>(<span class="dv">1</span>))</span>
+<span id="cb46-9"><a href="#cb46-9" aria-hidden="true" tabindex="-1"></a>  <span class="fu">list</span>(<span class="at">sign =</span> <span class="fu">paste</span>(signs, <span class="at">collapse =</span> <span class="st">&quot; , &quot;</span>), <span class="at">ll =</span> <span class="fu">as.numeric</span>(<span class="fu">logLik</span>(model)))</span>
+<span id="cb46-10"><a href="#cb46-10" aria-hidden="true" tabindex="-1"></a>}</span>
+<span id="cb46-11"><a href="#cb46-11" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb46-12"><a href="#cb46-12" aria-hidden="true" tabindex="-1"></a>base <span class="ot">&lt;-</span> <span class="st">&quot;zone + log_unigram + log_bigram + word_length + (1 | WorkerId) + (1 | item)&quot;</span></span>
+<span id="cb46-13"><a href="#cb46-13" aria-hidden="true" tabindex="-1"></a>fit  <span class="ot">&lt;-</span> <span class="cf">function</span>(pred) <span class="fu">lmer</span>(<span class="fu">as.formula</span>(<span class="fu">paste</span>(<span class="st">&quot;log(RT) ~ 1 +&quot;</span>, pred, <span class="st">&quot;+&quot;</span>, base)), <span class="at">data =</span> merged_full, <span class="at">REML =</span> <span class="cn">FALSE</span>)</span>
+<span id="cb46-14"><a href="#cb46-14" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb46-15"><a href="#cb46-15" aria-hidden="true" tabindex="-1"></a><span class="co"># baseline (covariates only), for the delta-LL table variant</span></span>
+<span id="cb46-16"><a href="#cb46-16" aria-hidden="true" tabindex="-1"></a>nsc_m0 <span class="ot">&lt;-</span> <span class="fu">lmer</span>(<span class="fu">as.formula</span>(<span class="fu">paste</span>(<span class="st">&quot;log(RT) ~ 1 +&quot;</span>, base)), <span class="at">data =</span> merged_full, <span class="at">REML =</span> <span class="cn">FALSE</span>)</span>
+<span id="cb46-17"><a href="#cb46-17" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb46-18"><a href="#cb46-18" aria-hidden="true" tabindex="-1"></a><span class="co"># same eight predictors as the UCL table, plus entropy layers 5 and 6</span></span>
+<span id="cb46-19"><a href="#cb46-19" aria-hidden="true" tabindex="-1"></a>nsc_rows <span class="ot">&lt;-</span> <span class="fu">list</span>(</span>
+<span id="cb46-20"><a href="#cb46-20" aria-hidden="true" tabindex="-1"></a>  <span class="at">surp   =</span> <span class="fu">tbl_row</span>(<span class="fu">fit</span>(<span class="st">&quot;surprisal&quot;</span>), <span class="st">&quot;surprisal&quot;</span>),</span>
+<span id="cb46-21"><a href="#cb46-21" aria-hidden="true" tabindex="-1"></a>  <span class="at">gpt2   =</span> <span class="fu">tbl_row</span>(<span class="fu">fit</span>(<span class="st">&quot;surprisalgpt2&quot;</span>), <span class="st">&quot;surprisalgpt2&quot;</span>),</span>
+<span id="cb46-22"><a href="#cb46-22" aria-hidden="true" tabindex="-1"></a>  <span class="at">e5     =</span> <span class="fu">tbl_row</span>(<span class="fu">fit</span>(<span class="st">&quot;E_total_pred_mean_5&quot;</span>), <span class="st">&quot;E_total_pred_mean_5&quot;</span>),</span>
+<span id="cb46-23"><a href="#cb46-23" aria-hidden="true" tabindex="-1"></a>  <span class="at">e6     =</span> <span class="fu">tbl_row</span>(<span class="fu">fit</span>(<span class="st">&quot;E_total_pred_mean_6&quot;</span>), <span class="st">&quot;E_total_pred_mean_6&quot;</span>),</span>
+<span id="cb46-24"><a href="#cb46-24" aria-hidden="true" tabindex="-1"></a>  <span class="at">s_e5   =</span> <span class="fu">tbl_row</span>(<span class="fu">fit</span>(<span class="st">&quot;surprisal + E_total_pred_mean_5&quot;</span>), <span class="fu">c</span>(<span class="st">&quot;surprisal&quot;</span>, <span class="st">&quot;E_total_pred_mean_5&quot;</span>)),</span>
+<span id="cb46-25"><a href="#cb46-25" aria-hidden="true" tabindex="-1"></a>  <span class="at">s_e6   =</span> <span class="fu">tbl_row</span>(<span class="fu">fit</span>(<span class="st">&quot;surprisal + E_total_pred_mean_6&quot;</span>), <span class="fu">c</span>(<span class="st">&quot;surprisal&quot;</span>, <span class="st">&quot;E_total_pred_mean_6&quot;</span>)),</span>
+<span id="cb46-26"><a href="#cb46-26" aria-hidden="true" tabindex="-1"></a>  <span class="at">g_e5   =</span> <span class="fu">tbl_row</span>(<span class="fu">fit</span>(<span class="st">&quot;surprisalgpt2 + E_total_pred_mean_5&quot;</span>), <span class="fu">c</span>(<span class="st">&quot;surprisalgpt2&quot;</span>, <span class="st">&quot;E_total_pred_mean_5&quot;</span>)),</span>
+<span id="cb46-27"><a href="#cb46-27" aria-hidden="true" tabindex="-1"></a>  <span class="at">g_e6   =</span> <span class="fu">tbl_row</span>(<span class="fu">fit</span>(<span class="st">&quot;surprisalgpt2 + E_total_pred_mean_6&quot;</span>), <span class="fu">c</span>(<span class="st">&quot;surprisalgpt2&quot;</span>, <span class="st">&quot;E_total_pred_mean_6&quot;</span>)),</span>
+<span id="cb46-28"><a href="#cb46-28" aria-hidden="true" tabindex="-1"></a>  <span class="at">ent5   =</span> <span class="fu">tbl_row</span>(<span class="fu">fit</span>(<span class="st">&quot;entropy_pred_mean_5&quot;</span>), <span class="st">&quot;entropy_pred_mean_5&quot;</span>),</span>
+<span id="cb46-29"><a href="#cb46-29" aria-hidden="true" tabindex="-1"></a>  <span class="at">ent6   =</span> <span class="fu">tbl_row</span>(<span class="fu">fit</span>(<span class="st">&quot;entropy_pred_mean_6&quot;</span>), <span class="st">&quot;entropy_pred_mean_6&quot;</span>),</span>
+<span id="cb46-30"><a href="#cb46-30" aria-hidden="true" tabindex="-1"></a>  <span class="at">s_ent5 =</span> <span class="fu">tbl_row</span>(<span class="fu">fit</span>(<span class="st">&quot;surprisal + entropy_pred_mean_5&quot;</span>), <span class="fu">c</span>(<span class="st">&quot;surprisal&quot;</span>, <span class="st">&quot;entropy_pred_mean_5&quot;</span>)),</span>
+<span id="cb46-31"><a href="#cb46-31" aria-hidden="true" tabindex="-1"></a>  <span class="at">s_ent6 =</span> <span class="fu">tbl_row</span>(<span class="fu">fit</span>(<span class="st">&quot;surprisal + entropy_pred_mean_6&quot;</span>), <span class="fu">c</span>(<span class="st">&quot;surprisal&quot;</span>, <span class="st">&quot;entropy_pred_mean_6&quot;</span>)),</span>
+<span id="cb46-32"><a href="#cb46-32" aria-hidden="true" tabindex="-1"></a>  <span class="at">g_ent5 =</span> <span class="fu">tbl_row</span>(<span class="fu">fit</span>(<span class="st">&quot;surprisalgpt2 + entropy_pred_mean_5&quot;</span>), <span class="fu">c</span>(<span class="st">&quot;surprisalgpt2&quot;</span>, <span class="st">&quot;entropy_pred_mean_5&quot;</span>)),</span>
+<span id="cb46-33"><a href="#cb46-33" aria-hidden="true" tabindex="-1"></a>  <span class="at">g_ent6 =</span> <span class="fu">tbl_row</span>(<span class="fu">fit</span>(<span class="st">&quot;surprisalgpt2 + entropy_pred_mean_6&quot;</span>), <span class="fu">c</span>(<span class="st">&quot;surprisalgpt2&quot;</span>, <span class="st">&quot;entropy_pred_mean_6&quot;</span>)),</span>
+<span id="cb46-34"><a href="#cb46-34" aria-hidden="true" tabindex="-1"></a>  <span class="at">ent5_e5 =</span> <span class="fu">tbl_row</span>(<span class="fu">fit</span>(<span class="st">&quot;entropy_pred_mean_5 + E_total_pred_mean_5&quot;</span>), <span class="fu">c</span>(<span class="st">&quot;entropy_pred_mean_5&quot;</span>, <span class="st">&quot;E_total_pred_mean_5&quot;</span>)),</span>
+<span id="cb46-35"><a href="#cb46-35" aria-hidden="true" tabindex="-1"></a>  <span class="at">ent6_e6 =</span> <span class="fu">tbl_row</span>(<span class="fu">fit</span>(<span class="st">&quot;entropy_pred_mean_6 + E_total_pred_mean_6&quot;</span>), <span class="fu">c</span>(<span class="st">&quot;entropy_pred_mean_6&quot;</span>, <span class="st">&quot;E_total_pred_mean_6&quot;</span>)),</span>
+<span id="cb46-36"><a href="#cb46-36" aria-hidden="true" tabindex="-1"></a>  <span class="co"># GPT-2 attention entropy (last two GPT-2 layers, 11 and 12), paralleling the entropy models above</span></span>
+<span id="cb46-37"><a href="#cb46-37" aria-hidden="true" tabindex="-1"></a>  <span class="at">aent11    =</span> <span class="fu">tbl_row</span>(<span class="fu">fit</span>(<span class="st">&quot;attn_entropy_gpt2_pred_mean_11&quot;</span>), <span class="st">&quot;attn_entropy_gpt2_pred_mean_11&quot;</span>),</span>
+<span id="cb46-38"><a href="#cb46-38" aria-hidden="true" tabindex="-1"></a>  <span class="at">aent12    =</span> <span class="fu">tbl_row</span>(<span class="fu">fit</span>(<span class="st">&quot;attn_entropy_gpt2_pred_mean_12&quot;</span>), <span class="st">&quot;attn_entropy_gpt2_pred_mean_12&quot;</span>),</span>
+<span id="cb46-39"><a href="#cb46-39" aria-hidden="true" tabindex="-1"></a>  <span class="at">s_aent11  =</span> <span class="fu">tbl_row</span>(<span class="fu">fit</span>(<span class="st">&quot;surprisal + attn_entropy_gpt2_pred_mean_11&quot;</span>), <span class="fu">c</span>(<span class="st">&quot;surprisal&quot;</span>, <span class="st">&quot;attn_entropy_gpt2_pred_mean_11&quot;</span>)),</span>
+<span id="cb46-40"><a href="#cb46-40" aria-hidden="true" tabindex="-1"></a>  <span class="at">s_aent12  =</span> <span class="fu">tbl_row</span>(<span class="fu">fit</span>(<span class="st">&quot;surprisal + attn_entropy_gpt2_pred_mean_12&quot;</span>), <span class="fu">c</span>(<span class="st">&quot;surprisal&quot;</span>, <span class="st">&quot;attn_entropy_gpt2_pred_mean_12&quot;</span>)),</span>
+<span id="cb46-41"><a href="#cb46-41" aria-hidden="true" tabindex="-1"></a>  <span class="at">g_aent11  =</span> <span class="fu">tbl_row</span>(<span class="fu">fit</span>(<span class="st">&quot;surprisalgpt2 + attn_entropy_gpt2_pred_mean_11&quot;</span>), <span class="fu">c</span>(<span class="st">&quot;surprisalgpt2&quot;</span>, <span class="st">&quot;attn_entropy_gpt2_pred_mean_11&quot;</span>)),</span>
+<span id="cb46-42"><a href="#cb46-42" aria-hidden="true" tabindex="-1"></a>  <span class="at">g_aent12  =</span> <span class="fu">tbl_row</span>(<span class="fu">fit</span>(<span class="st">&quot;surprisalgpt2 + attn_entropy_gpt2_pred_mean_12&quot;</span>), <span class="fu">c</span>(<span class="st">&quot;surprisalgpt2&quot;</span>, <span class="st">&quot;attn_entropy_gpt2_pred_mean_12&quot;</span>)),</span>
+<span id="cb46-43"><a href="#cb46-43" aria-hidden="true" tabindex="-1"></a>  <span class="at">aent11_e5 =</span> <span class="fu">tbl_row</span>(<span class="fu">fit</span>(<span class="st">&quot;attn_entropy_gpt2_pred_mean_11 + E_total_pred_mean_5&quot;</span>), <span class="fu">c</span>(<span class="st">&quot;attn_entropy_gpt2_pred_mean_11&quot;</span>, <span class="st">&quot;E_total_pred_mean_5&quot;</span>)),</span>
+<span id="cb46-44"><a href="#cb46-44" aria-hidden="true" tabindex="-1"></a>  <span class="at">aent12_e6 =</span> <span class="fu">tbl_row</span>(<span class="fu">fit</span>(<span class="st">&quot;attn_entropy_gpt2_pred_mean_12 + E_total_pred_mean_6&quot;</span>), <span class="fu">c</span>(<span class="st">&quot;attn_entropy_gpt2_pred_mean_12&quot;</span>, <span class="st">&quot;E_total_pred_mean_6&quot;</span>)),</span>
+<span id="cb46-45"><a href="#cb46-45" aria-hidden="true" tabindex="-1"></a>  <span class="co"># GPT-2 attention entropy averaged over all layers (single layerless measure)</span></span>
+<span id="cb46-46"><a href="#cb46-46" aria-hidden="true" tabindex="-1"></a>  <span class="at">aentall    =</span> <span class="fu">tbl_row</span>(<span class="fu">fit</span>(<span class="st">&quot;attn_entropy_gpt2_pred_mean_all&quot;</span>), <span class="st">&quot;attn_entropy_gpt2_pred_mean_all&quot;</span>),</span>
+<span id="cb46-47"><a href="#cb46-47" aria-hidden="true" tabindex="-1"></a>  <span class="at">s_aentall  =</span> <span class="fu">tbl_row</span>(<span class="fu">fit</span>(<span class="st">&quot;surprisal + attn_entropy_gpt2_pred_mean_all&quot;</span>), <span class="fu">c</span>(<span class="st">&quot;surprisal&quot;</span>, <span class="st">&quot;attn_entropy_gpt2_pred_mean_all&quot;</span>)),</span>
+<span id="cb46-48"><a href="#cb46-48" aria-hidden="true" tabindex="-1"></a>  <span class="at">g_aentall  =</span> <span class="fu">tbl_row</span>(<span class="fu">fit</span>(<span class="st">&quot;surprisalgpt2 + attn_entropy_gpt2_pred_mean_all&quot;</span>), <span class="fu">c</span>(<span class="st">&quot;surprisalgpt2&quot;</span>, <span class="st">&quot;attn_entropy_gpt2_pred_mean_all&quot;</span>)),</span>
+<span id="cb46-49"><a href="#cb46-49" aria-hidden="true" tabindex="-1"></a>  <span class="at">aentall_e5 =</span> <span class="fu">tbl_row</span>(<span class="fu">fit</span>(<span class="st">&quot;attn_entropy_gpt2_pred_mean_all + E_total_pred_mean_5&quot;</span>), <span class="fu">c</span>(<span class="st">&quot;attn_entropy_gpt2_pred_mean_all&quot;</span>, <span class="st">&quot;E_total_pred_mean_5&quot;</span>)),</span>
+<span id="cb46-50"><a href="#cb46-50" aria-hidden="true" tabindex="-1"></a>  <span class="at">aentall_e6 =</span> <span class="fu">tbl_row</span>(<span class="fu">fit</span>(<span class="st">&quot;attn_entropy_gpt2_pred_mean_all + E_total_pred_mean_6&quot;</span>), <span class="fu">c</span>(<span class="st">&quot;attn_entropy_gpt2_pred_mean_all&quot;</span>, <span class="st">&quot;E_total_pred_mean_6&quot;</span>))</span>
+<span id="cb46-51"><a href="#cb46-51" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb46-52"><a href="#cb46-52" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb46-53"><a href="#cb46-53" aria-hidden="true" tabindex="-1"></a><span class="co"># bundle the rows with the column-best log-likelihood and the covariates-only baseline,</span></span>
+<span id="cb46-54"><a href="#cb46-54" aria-hidden="true" tabindex="-1"></a><span class="co"># then save so ucl_model_analysis_full.qmd can slot them into the NSC column of its table</span></span>
+<span id="cb46-55"><a href="#cb46-55" aria-hidden="true" tabindex="-1"></a>nsc_bundle <span class="ot">&lt;-</span> <span class="fu">list</span>(<span class="at">rows    =</span> nsc_rows,</span>
+<span id="cb46-56"><a href="#cb46-56" aria-hidden="true" tabindex="-1"></a>                   <span class="at">best_ll =</span> <span class="fu">max</span>(<span class="fu">vapply</span>(nsc_rows, <span class="cf">function</span>(r) r<span class="sc">$</span>ll, <span class="fu">numeric</span>(<span class="dv">1</span>))),</span>
+<span id="cb46-57"><a href="#cb46-57" aria-hidden="true" tabindex="-1"></a>                   <span class="at">ll0     =</span> <span class="fu">as.numeric</span>(<span class="fu">logLik</span>(nsc_m0)))</span>
+<span id="cb46-58"><a href="#cb46-58" aria-hidden="true" tabindex="-1"></a><span class="fu">saveRDS</span>(nsc_bundle, <span class="fu">here</span>(<span class="fu">paste0</span>(<span class="st">&quot;nsc_table_rows&quot;</span>, out_suffix, <span class="st">&quot;.rds&quot;</span>)))</span>
+<span id="cb46-59"><a href="#cb46-59" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb46-60"><a href="#cb46-60" aria-hidden="true" tabindex="-1"></a><span class="co"># quick human-readable view of what was saved</span></span>
+<span id="cb46-61"><a href="#cb46-61" aria-hidden="true" tabindex="-1"></a><span class="fu">data.frame</span>(<span class="at">model  =</span> <span class="fu">names</span>(nsc_rows),</span>
+<span id="cb46-62"><a href="#cb46-62" aria-hidden="true" tabindex="-1"></a>           <span class="at">sign   =</span> <span class="fu">vapply</span>(nsc_rows, <span class="cf">function</span>(r) r<span class="sc">$</span>sign, <span class="fu">character</span>(<span class="dv">1</span>)),</span>
+<span id="cb46-63"><a href="#cb46-63" aria-hidden="true" tabindex="-1"></a>           <span class="at">logLik =</span> <span class="fu">round</span>(<span class="fu">vapply</span>(nsc_rows, <span class="cf">function</span>(r) r<span class="sc">$</span>ll, <span class="fu">numeric</span>(<span class="dv">1</span>))),</span>
+<span id="cb46-64"><a href="#cb46-64" aria-hidden="true" tabindex="-1"></a>           <span class="at">row.names =</span> <span class="cn">NULL</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>        model  sign  logLik
+1        surp     + -133662
+2        gpt2     + -133662
+3          e5     + -134060
+4          e6     0 -134223
+5        s_e5 + , + -133549
+6        s_e6 + , 0 -133661
+7        g_e5 + , + -133558
+8        g_e6 + , - -133660
+9        ent5     + -134221
+10       ent6     - -134213
+11     s_ent5 + , 0 -133662
+12     s_ent6 + , - -133647
+13     g_ent5 + , 0 -133662
+14     g_ent6 + , - -133647
+15    ent5_e5 0 , + -134060
+16    ent6_e6 - , 0 -134213
+17     aent11     - -134139
+18     aent12     - -134185
+19   s_aent11 + , - -133553
+20   s_aent12 + , - -133614
+21   g_aent11 + , - -133535
+22   g_aent12 + , - -133609
+23  aent11_e5 - , + -133933
+24  aent12_e6 - , 0 -134185
+25    aentall     - -134134
+26  s_aentall + , - -133559
+27  g_aentall + , - -133538
+28 aentall_e5 - , + -133944
+29 aentall_e6 - , - -134130</code></pre>
+</div>
+</div>
+<p>Delta-LogLik table (NSC)</p>
+<p>The chunk below writes a paste-ready LaTeX table recording, for each model, the effect sign and the delta-log-likelihood relative to the covariates-only baseline (<code>nsc_m0</code>). The column best is bolded. It is saved to <code>nsc_results_table_delta&lt;suffix&gt;.tex</code>.</p>
+<div class="cell">
+<div class="code-copy-outer-scaffold"><div class="sourceCode cell-code" id="cb48"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb48-1"><a href="#cb48-1" aria-hidden="true" tabindex="-1"></a><span class="co"># format delta-log-likelihood (model - baseline) for LaTeX; bold the column best</span></span>
+<span id="cb48-2"><a href="#cb48-2" aria-hidden="true" tabindex="-1"></a>fmt_dll <span class="ot">&lt;-</span> <span class="cf">function</span>(x, baseline, <span class="at">best =</span> <span class="cn">NULL</span>) {</span>
+<span id="cb48-3"><a href="#cb48-3" aria-hidden="true" tabindex="-1"></a>  s <span class="ot">&lt;-</span> <span class="fu">formatC</span>(<span class="fu">round</span>(x <span class="sc">-</span> baseline), <span class="at">format =</span> <span class="st">&quot;d&quot;</span>, <span class="at">big.mark =</span> <span class="st">&quot;{,}&quot;</span>)</span>
+<span id="cb48-4"><a href="#cb48-4" aria-hidden="true" tabindex="-1"></a>  <span class="cf">if</span> (<span class="sc">!</span><span class="fu">is.null</span>(best) <span class="sc">&amp;&amp;</span> <span class="fu">isTRUE</span>(<span class="fu">all.equal</span>(x, best))) <span class="fu">paste0</span>(<span class="st">&quot;</span><span class="sc">\\</span><span class="st">mathbf{&quot;</span>, s, <span class="st">&quot;}&quot;</span>) <span class="cf">else</span> s</span>
+<span id="cb48-5"><a href="#cb48-5" aria-hidden="true" tabindex="-1"></a>}</span>
+<span id="cb48-6"><a href="#cb48-6" aria-hidden="true" tabindex="-1"></a><span class="co"># one data cell: &quot;sign &amp; $deltaLL$&quot; relative to the covariates-only baseline</span></span>
+<span id="cb48-7"><a href="#cb48-7" aria-hidden="true" tabindex="-1"></a>fmt_cell_dll <span class="ot">&lt;-</span> <span class="cf">function</span>(r, baseline, best) <span class="fu">paste0</span>(r<span class="sc">$</span>sign, <span class="st">&quot; &amp; $&quot;</span>, <span class="fu">fmt_dll</span>(r<span class="sc">$</span>ll, baseline, best), <span class="st">&quot;$&quot;</span>)</span>
+<span id="cb48-8"><a href="#cb48-8" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb48-9"><a href="#cb48-9" aria-hidden="true" tabindex="-1"></a><span class="co"># rows in the same order as the merged results table in ucl_model_analysis_full.qmd</span></span>
+<span id="cb48-10"><a href="#cb48-10" aria-hidden="true" tabindex="-1"></a>row_defs <span class="ot">&lt;-</span> <span class="fu">list</span>(</span>
+<span id="cb48-11"><a href="#cb48-11" aria-hidden="true" tabindex="-1"></a>  <span class="fu">c</span>(<span class="st">&quot;Surprisal&quot;</span>, <span class="st">&quot;surp&quot;</span>), <span class="fu">c</span>(<span class="st">&quot;Surprisal-GPT2&quot;</span>, <span class="st">&quot;gpt2&quot;</span>),</span>
+<span id="cb48-12"><a href="#cb48-12" aria-hidden="true" tabindex="-1"></a>  <span class="fu">c</span>(<span class="st">&quot;Energy (L5)&quot;</span>, <span class="st">&quot;e5&quot;</span>), <span class="fu">c</span>(<span class="st">&quot;Energy (L6)&quot;</span>, <span class="st">&quot;e6&quot;</span>),</span>
+<span id="cb48-13"><a href="#cb48-13" aria-hidden="true" tabindex="-1"></a>  <span class="fu">c</span>(<span class="st">&quot;Surprisal + Energy (L5)&quot;</span>, <span class="st">&quot;s_e5&quot;</span>), <span class="fu">c</span>(<span class="st">&quot;Surprisal + Energy (L6)&quot;</span>, <span class="st">&quot;s_e6&quot;</span>),</span>
+<span id="cb48-14"><a href="#cb48-14" aria-hidden="true" tabindex="-1"></a>  <span class="fu">c</span>(<span class="st">&quot;Surprisal-GPT-2 + Energy (L5)&quot;</span>, <span class="st">&quot;g_e5&quot;</span>), <span class="fu">c</span>(<span class="st">&quot;Surprisal-GPT-2 + Energy (L6)&quot;</span>, <span class="st">&quot;g_e6&quot;</span>),</span>
+<span id="cb48-15"><a href="#cb48-15" aria-hidden="true" tabindex="-1"></a>  <span class="fu">c</span>(<span class="st">&quot;Entropy (L5)&quot;</span>, <span class="st">&quot;ent5&quot;</span>), <span class="fu">c</span>(<span class="st">&quot;Entropy (L6)&quot;</span>, <span class="st">&quot;ent6&quot;</span>),</span>
+<span id="cb48-16"><a href="#cb48-16" aria-hidden="true" tabindex="-1"></a>  <span class="fu">c</span>(<span class="st">&quot;Surprisal + Entropy (L5)&quot;</span>, <span class="st">&quot;s_ent5&quot;</span>), <span class="fu">c</span>(<span class="st">&quot;Surprisal + Entropy (L6)&quot;</span>, <span class="st">&quot;s_ent6&quot;</span>),</span>
+<span id="cb48-17"><a href="#cb48-17" aria-hidden="true" tabindex="-1"></a>  <span class="fu">c</span>(<span class="st">&quot;Surprisal-GPT-2 + Entropy (L5)&quot;</span>, <span class="st">&quot;g_ent5&quot;</span>), <span class="fu">c</span>(<span class="st">&quot;Surprisal-GPT-2 + Entropy (L6)&quot;</span>, <span class="st">&quot;g_ent6&quot;</span>),</span>
+<span id="cb48-18"><a href="#cb48-18" aria-hidden="true" tabindex="-1"></a>  <span class="fu">c</span>(<span class="st">&quot;Entropy (L5) + Energy (L5)&quot;</span>, <span class="st">&quot;ent5_e5&quot;</span>), <span class="fu">c</span>(<span class="st">&quot;Entropy (L6) + Energy (L6)&quot;</span>, <span class="st">&quot;ent6_e6&quot;</span>),</span>
+<span id="cb48-19"><a href="#cb48-19" aria-hidden="true" tabindex="-1"></a>  <span class="fu">c</span>(<span class="st">&quot;Attn-Entropy-GPT2 (L11)&quot;</span>, <span class="st">&quot;aent11&quot;</span>), <span class="fu">c</span>(<span class="st">&quot;Attn-Entropy-GPT2 (L12)&quot;</span>, <span class="st">&quot;aent12&quot;</span>),</span>
+<span id="cb48-20"><a href="#cb48-20" aria-hidden="true" tabindex="-1"></a>  <span class="fu">c</span>(<span class="st">&quot;Surprisal + Attn-Entropy-GPT2 (L11)&quot;</span>, <span class="st">&quot;s_aent11&quot;</span>), <span class="fu">c</span>(<span class="st">&quot;Surprisal + Attn-Entropy-GPT2 (L12)&quot;</span>, <span class="st">&quot;s_aent12&quot;</span>),</span>
+<span id="cb48-21"><a href="#cb48-21" aria-hidden="true" tabindex="-1"></a>  <span class="fu">c</span>(<span class="st">&quot;Surprisal-GPT-2 + Attn-Entropy-GPT2 (L11)&quot;</span>, <span class="st">&quot;g_aent11&quot;</span>), <span class="fu">c</span>(<span class="st">&quot;Surprisal-GPT-2 + Attn-Entropy-GPT2 (L12)&quot;</span>, <span class="st">&quot;g_aent12&quot;</span>),</span>
+<span id="cb48-22"><a href="#cb48-22" aria-hidden="true" tabindex="-1"></a>  <span class="fu">c</span>(<span class="st">&quot;Attn-Entropy-GPT2 (L11) + Energy (L5)&quot;</span>, <span class="st">&quot;aent11_e5&quot;</span>), <span class="fu">c</span>(<span class="st">&quot;Attn-Entropy-GPT2 (L12) + Energy (L6)&quot;</span>, <span class="st">&quot;aent12_e6&quot;</span>),</span>
+<span id="cb48-23"><a href="#cb48-23" aria-hidden="true" tabindex="-1"></a>  <span class="fu">c</span>(<span class="st">&quot;Attn-Entropy-GPT2 (all layers)&quot;</span>, <span class="st">&quot;aentall&quot;</span>),</span>
+<span id="cb48-24"><a href="#cb48-24" aria-hidden="true" tabindex="-1"></a>  <span class="fu">c</span>(<span class="st">&quot;Surprisal + Attn-Entropy-GPT2 (all layers)&quot;</span>, <span class="st">&quot;s_aentall&quot;</span>),</span>
+<span id="cb48-25"><a href="#cb48-25" aria-hidden="true" tabindex="-1"></a>  <span class="fu">c</span>(<span class="st">&quot;Surprisal-GPT-2 + Attn-Entropy-GPT2 (all layers)&quot;</span>, <span class="st">&quot;g_aentall&quot;</span>),</span>
+<span id="cb48-26"><a href="#cb48-26" aria-hidden="true" tabindex="-1"></a>  <span class="fu">c</span>(<span class="st">&quot;Attn-Entropy-GPT2 (all layers) + Energy (L5)&quot;</span>, <span class="st">&quot;aentall_e5&quot;</span>),</span>
+<span id="cb48-27"><a href="#cb48-27" aria-hidden="true" tabindex="-1"></a>  <span class="fu">c</span>(<span class="st">&quot;Attn-Entropy-GPT2 (all layers) + Energy (L6)&quot;</span>, <span class="st">&quot;aentall_e6&quot;</span>)</span>
+<span id="cb48-28"><a href="#cb48-28" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb48-29"><a href="#cb48-29" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb48-30"><a href="#cb48-30" aria-hidden="true" tabindex="-1"></a>nsc_tab_delta <span class="ot">&lt;-</span> <span class="fu">c</span>(</span>
+<span id="cb48-31"><a href="#cb48-31" aria-hidden="true" tabindex="-1"></a>  <span class="st">&quot;</span><span class="sc">\\</span><span class="st">begin{tabular}{lcr}&quot;</span>,</span>
+<span id="cb48-32"><a href="#cb48-32" aria-hidden="true" tabindex="-1"></a>  <span class="st">&quot;  </span><span class="sc">\\</span><span class="st">hline&quot;</span>,</span>
+<span id="cb48-33"><a href="#cb48-33" aria-hidden="true" tabindex="-1"></a>  <span class="st">&quot;  </span><span class="sc">\\</span><span class="st">textbf{Model with} &amp; +/-/0? &amp; $</span><span class="sc">\\</span><span class="st">mathbf{</span><span class="sc">\\</span><span class="st">Delta}$</span><span class="sc">\\</span><span class="st">textbf{LL}</span><span class="sc">\\\\</span><span class="st">&quot;</span>,</span>
+<span id="cb48-34"><a href="#cb48-34" aria-hidden="true" tabindex="-1"></a>  <span class="st">&quot;  &amp; NSC &amp; NSC</span><span class="sc">\\\\</span><span class="st">&quot;</span>,</span>
+<span id="cb48-35"><a href="#cb48-35" aria-hidden="true" tabindex="-1"></a>  <span class="st">&quot;  </span><span class="sc">\\</span><span class="st">hline&quot;</span>,</span>
+<span id="cb48-36"><a href="#cb48-36" aria-hidden="true" tabindex="-1"></a>  <span class="fu">vapply</span>(row_defs, <span class="cf">function</span>(rd)</span>
+<span id="cb48-37"><a href="#cb48-37" aria-hidden="true" tabindex="-1"></a>    <span class="fu">paste0</span>(<span class="st">&quot;  &quot;</span>, rd[<span class="dv">1</span>], <span class="st">&quot; &amp; &quot;</span>,</span>
+<span id="cb48-38"><a href="#cb48-38" aria-hidden="true" tabindex="-1"></a>           <span class="fu">fmt_cell_dll</span>(nsc_rows[[rd[<span class="dv">2</span>]]], nsc_bundle<span class="sc">$</span>ll0, nsc_bundle<span class="sc">$</span>best_ll), <span class="st">&quot; </span><span class="sc">\\\\</span><span class="st">&quot;</span>),</span>
+<span id="cb48-39"><a href="#cb48-39" aria-hidden="true" tabindex="-1"></a>    <span class="fu">character</span>(<span class="dv">1</span>)),</span>
+<span id="cb48-40"><a href="#cb48-40" aria-hidden="true" tabindex="-1"></a>  <span class="st">&quot;  </span><span class="sc">\\</span><span class="st">hline&quot;</span>,</span>
+<span id="cb48-41"><a href="#cb48-41" aria-hidden="true" tabindex="-1"></a>  <span class="st">&quot;</span><span class="sc">\\</span><span class="st">end{tabular}&quot;</span></span>
+<span id="cb48-42"><a href="#cb48-42" aria-hidden="true" tabindex="-1"></a>)</span>
+<span id="cb48-43"><a href="#cb48-43" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb48-44"><a href="#cb48-44" aria-hidden="true" tabindex="-1"></a><span class="fu">writeLines</span>(nsc_tab_delta, <span class="fu">here</span>(<span class="fu">paste0</span>(<span class="st">&quot;nsc_results_table_delta&quot;</span>, out_suffix, <span class="st">&quot;.tex&quot;</span>)))</span>
+<span id="cb48-45"><a href="#cb48-45" aria-hidden="true" tabindex="-1"></a><span class="fu">cat</span>(nsc_tab_delta, <span class="at">sep =</span> <span class="st">&quot;</span><span class="sc">\n</span><span class="st">&quot;</span>)</span></code></pre></div><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></div>
+<div class="cell-output cell-output-stdout">
+<pre><code>\begin{tabular}{lcr}
+  \hline
+  \textbf{Model with} &amp; +/-/0? &amp; $\mathbf{\Delta}$\textbf{LL}\\
+  &amp; NSC &amp; NSC\\
+  \hline
+  Surprisal &amp; + &amp; $561$ \\
+  Surprisal-GPT2 &amp; + &amp; $561$ \\
+  Energy (L5) &amp; + &amp; $163$ \\
+  Energy (L6) &amp; 0 &amp; $0$ \\
+  Surprisal + Energy (L5) &amp; + , + &amp; $674$ \\
+  Surprisal + Energy (L6) &amp; + , 0 &amp; $562$ \\
+  Surprisal-GPT-2 + Energy (L5) &amp; + , + &amp; $666$ \\
+  Surprisal-GPT-2 + Energy (L6) &amp; + , - &amp; $563$ \\
+  Entropy (L5) &amp; + &amp; $2$ \\
+  Entropy (L6) &amp; - &amp; $11$ \\
+  Surprisal + Entropy (L5) &amp; + , 0 &amp; $561$ \\
+  Surprisal + Entropy (L6) &amp; + , - &amp; $576$ \\
+  Surprisal-GPT-2 + Entropy (L5) &amp; + , 0 &amp; $561$ \\
+  Surprisal-GPT-2 + Entropy (L6) &amp; + , - &amp; $576$ \\
+  Entropy (L5) + Energy (L5) &amp; 0 , + &amp; $163$ \\
+  Entropy (L6) + Energy (L6) &amp; - , 0 &amp; $11$ \\
+  Attn-Entropy-GPT2 (L11) &amp; - &amp; $84$ \\
+  Attn-Entropy-GPT2 (L12) &amp; - &amp; $38$ \\
+  Surprisal + Attn-Entropy-GPT2 (L11) &amp; + , - &amp; $670$ \\
+  Surprisal + Attn-Entropy-GPT2 (L12) &amp; + , - &amp; $609$ \\
+  Surprisal-GPT-2 + Attn-Entropy-GPT2 (L11) &amp; + , - &amp; $\mathbf{689}$ \\
+  Surprisal-GPT-2 + Attn-Entropy-GPT2 (L12) &amp; + , - &amp; $614$ \\
+  Attn-Entropy-GPT2 (L11) + Energy (L5) &amp; - , + &amp; $291$ \\
+  Attn-Entropy-GPT2 (L12) + Energy (L6) &amp; - , 0 &amp; $38$ \\
+  Attn-Entropy-GPT2 (all layers) &amp; - &amp; $90$ \\
+  Surprisal + Attn-Entropy-GPT2 (all layers) &amp; + , - &amp; $664$ \\
+  Surprisal-GPT-2 + Attn-Entropy-GPT2 (all layers) &amp; + , - &amp; $686$ \\
+  Attn-Entropy-GPT2 (all layers) + Energy (L5) &amp; - , + &amp; $279$ \\
+  Attn-Entropy-GPT2 (all layers) + Energy (L6) &amp; - , - &amp; $94$ \\
+  \hline
+\end{tabular}</code></pre>
 </div>
 </div>
 

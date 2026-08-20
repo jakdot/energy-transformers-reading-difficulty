@@ -1,5 +1,5 @@
 ---
-title: "A hierarchical model for NSC data -- also words with multi tokens"
+title: "A hierarchical model for NSC data"
 format:
   html:
     embed-resources: true
@@ -17,10 +17,24 @@ library(ggplot2)
 library(here)
 options(tibble.width = Inf)
 dir.create(here("figures"), showWarnings = FALSE)
+
+SMALL_MODEL <- FALSE # should we use the 100,000 it trained model?
+
+ONE_TOKEN <- FALSE # model only single-token words (TRUE) or all words incl. multi-token (FALSE)
+
+SLIDING <- FALSE # model uses sldiing token
+
+# suffix appended to all saved outputs so results from the 100k-iteration ("small")
+# model and the single-token subset don't overwrite the full ones
+out_suffix <- paste0(if (SMALL_MODEL) "_100" else "", if (ONE_TOKEN) "_1token" else "", if (SLIDING) "_sliding" else "")
 ```
 
 ```{r}
-merged_full <- fread("nsc_with_energy_surprisal_measures.csv")
+# the input CSV is named only by SMALL_MODEL and SLIDING (ONE_TOKEN is a
+# modeling-stage filter applied below, not a separate data file), matching the
+# filenames written by nsc_analysis.ipynb
+data_suffix <- paste0(if (SMALL_MODEL) "_100" else "", if (SLIDING) "_sliding" else "")
+merged_full <- fread(paste0("nsc_with_energy_surprisal_measures", data_suffix, ".csv"))
 
 glimpse(merged_full)
 
@@ -36,17 +50,36 @@ merged_full$E_diff_total_0_5 <- merged_full$E_total_0 - merged_full$E_total_5
 
 ```
 
-Without zone for total pred bc correlated with energies:
-
 ```{r}
 
 library(lme4)
 
 merged_full <- merged_full %>% filter(!is.na(surprisal), RT > 0)
 
+if (ONE_TOKEN) merged_full <- merged_full %>% filter(n_bpe == 1) # only single-token words
+# double check n_bpe==1 really is single-token: per-word mean energy must equal summed energy
+if (ONE_TOKEN) stopifnot("n_bpe==1 kept a multi-token word (E total pred != sum)" =
+  all(abs(merged_full$E_total_pred_5 - merged_full$E_total_pred_sum_5) < 1e-6))
+
 merged_full$E_total_pred_mean_5 <- merged_full$E_total_pred_sum_5/merged_full$n_bpe
 
 merged_full$E_total_pred_mean_6 <- merged_full$E_total_pred_sum_6/merged_full$n_bpe
+
+# per-word mean entropy (summed over tokens / n_bpe), mirroring the mean-energy measures above
+merged_full$entropy_pred_mean_5 <- merged_full$entropy_pred_sum_5/merged_full$n_bpe
+
+merged_full$entropy_pred_mean_6 <- merged_full$entropy_pred_sum_6/merged_full$n_bpe
+
+# per-word mean GPT-2 attention entropy for the last two GPT-2 layers (11, 12), same mean construction
+merged_full$attn_entropy_gpt2_pred_mean_11 <- merged_full$attn_entropy_gpt2_pred_sum_11/merged_full$n_bpe
+
+merged_full$attn_entropy_gpt2_pred_mean_12 <- merged_full$attn_entropy_gpt2_pred_sum_12/merged_full$n_bpe
+
+# GPT-2 attention entropy averaged over ALL layers: sum the per-layer (summed-over-token)
+# entropies, divide by the number of layers, then by n_bpe for the per-word mean
+attn_all_cols <- grep("^attn_entropy_gpt2_pred_sum_[0-9]+$", names(merged_full), value = TRUE)
+merged_full$attn_entropy_gpt2_pred_mean_all <-
+  rowSums(as.data.frame(merged_full)[, attn_all_cols, drop = FALSE]) / length(attn_all_cols) / merged_full$n_bpe
 
 # comparing without surprisal
 
@@ -70,7 +103,7 @@ m0.3z <- lmer(log(RT) ~ 1 + expected_score_pred_5 + zone + log_unigram + log_big
 
 print(summary(m0.3z))
 
-m0.4z <- lmer(log(RT) ~ 1 + entropy_pred_5 + zone + log_unigram + log_bigram + word_length + (1|WorkerId) + (1|item), data=merged_full)
+m0.4z <- lmer(log(RT) ~ 1 + entropy_pred_mean_5 + zone + log_unigram + log_bigram + word_length + (1|WorkerId) + (1|item), data=merged_full)
 
 print(summary(m0.4z))
 
@@ -88,11 +121,11 @@ print(summary(m2z))
 
 m3z <- lmer(log(RT) ~ 1 + surprisal + expected_score_pred_5 + zone + log_unigram + log_bigram + word_length + (1|WorkerId) + (1|item), data=merged_full)
 
-print(summary(m2z))
-
-m4z <- lmer(log(RT) ~ 1 + surprisal + entropy_pred_5 + zone + log_unigram + log_bigram + word_length + (1|WorkerId) + (1|item), data=merged_full)
-
 print(summary(m3z))
+
+m4z <- lmer(log(RT) ~ 1 + surprisal + entropy_pred_mean_5 + zone + log_unigram + log_bigram + word_length + (1|WorkerId) + (1|item), data=merged_full)
+
+print(summary(m4z))
 
 anova(m0z, m1z, m2z, m3z, m4z)
 
@@ -110,12 +143,144 @@ m3z <- lmer(log(RT) ~ 1 + surprisalgpt2 + expected_score_pred_5 + zone + log_uni
 
 print(summary(m3z))
 
-m4z <- lmer(log(RT) ~ 1 + surprisalgpt2 + entropy_pred_5 + zone + log_unigram + log_bigram + word_length + (1|WorkerId) + (1|item), data=merged_full)
+m4z <- lmer(log(RT) ~ 1 + surprisalgpt2 + entropy_pred_mean_5 + zone + log_unigram + log_bigram + word_length + (1|WorkerId) + (1|item), data=merged_full)
 
 print(summary(m4z))
+
+anova(m0zgpt2, m1z)
 
 anova(m0zgpt2, m1z, m2z, m3z, m4z)
 
 
+```
+
+Capture NSC table rows
+
+The chunk below re-fits the same model set as the UCL analysis (surprisal,
+surprisal-GPT2, energy L5/L6, entropy L5/L6, and their combinations) and saves
+the effect sign + log-likelihood of each to `nsc_table_rows<suffix>.rds`, so
+`ucl_model_analysis_full.qmd` can slot these into the NSC column of the merged
+results table.
+
+```{r}
+# tbl_row: effect sign (+/-/0 by |t|>1.96) and ML log-likelihood for a fitted model
+tbl_row <- function(model, terms) {
+  if (isTRUE(lme4::isREML(model))) model <- update(model, REML = FALSE)
+  co <- summary(model)$coefficients
+  signs <- vapply(terms, function(t) {
+    est <- co[t, "Estimate"]; tval <- co[t, "t value"]
+    if (abs(tval) < 1.96) "0" else if (est > 0) "+" else "-"
+  }, character(1))
+  list(sign = paste(signs, collapse = " , "), ll = as.numeric(logLik(model)))
+}
+
+base <- "zone + log_unigram + log_bigram + word_length + (1 | WorkerId) + (1 | item)"
+fit  <- function(pred) lmer(as.formula(paste("log(RT) ~ 1 +", pred, "+", base)), data = merged_full, REML = FALSE)
+
+# baseline (covariates only), for the delta-LL table variant
+nsc_m0 <- lmer(as.formula(paste("log(RT) ~ 1 +", base)), data = merged_full, REML = FALSE)
+
+# same eight predictors as the UCL table, plus entropy layers 5 and 6
+nsc_rows <- list(
+  surp   = tbl_row(fit("surprisal"), "surprisal"),
+  gpt2   = tbl_row(fit("surprisalgpt2"), "surprisalgpt2"),
+  e5     = tbl_row(fit("E_total_pred_mean_5"), "E_total_pred_mean_5"),
+  e6     = tbl_row(fit("E_total_pred_mean_6"), "E_total_pred_mean_6"),
+  s_e5   = tbl_row(fit("surprisal + E_total_pred_mean_5"), c("surprisal", "E_total_pred_mean_5")),
+  s_e6   = tbl_row(fit("surprisal + E_total_pred_mean_6"), c("surprisal", "E_total_pred_mean_6")),
+  g_e5   = tbl_row(fit("surprisalgpt2 + E_total_pred_mean_5"), c("surprisalgpt2", "E_total_pred_mean_5")),
+  g_e6   = tbl_row(fit("surprisalgpt2 + E_total_pred_mean_6"), c("surprisalgpt2", "E_total_pred_mean_6")),
+  ent5   = tbl_row(fit("entropy_pred_mean_5"), "entropy_pred_mean_5"),
+  ent6   = tbl_row(fit("entropy_pred_mean_6"), "entropy_pred_mean_6"),
+  s_ent5 = tbl_row(fit("surprisal + entropy_pred_mean_5"), c("surprisal", "entropy_pred_mean_5")),
+  s_ent6 = tbl_row(fit("surprisal + entropy_pred_mean_6"), c("surprisal", "entropy_pred_mean_6")),
+  g_ent5 = tbl_row(fit("surprisalgpt2 + entropy_pred_mean_5"), c("surprisalgpt2", "entropy_pred_mean_5")),
+  g_ent6 = tbl_row(fit("surprisalgpt2 + entropy_pred_mean_6"), c("surprisalgpt2", "entropy_pred_mean_6")),
+  ent5_e5 = tbl_row(fit("entropy_pred_mean_5 + E_total_pred_mean_5"), c("entropy_pred_mean_5", "E_total_pred_mean_5")),
+  ent6_e6 = tbl_row(fit("entropy_pred_mean_6 + E_total_pred_mean_6"), c("entropy_pred_mean_6", "E_total_pred_mean_6")),
+  # GPT-2 attention entropy (last two GPT-2 layers, 11 and 12), paralleling the entropy models above
+  aent11    = tbl_row(fit("attn_entropy_gpt2_pred_mean_11"), "attn_entropy_gpt2_pred_mean_11"),
+  aent12    = tbl_row(fit("attn_entropy_gpt2_pred_mean_12"), "attn_entropy_gpt2_pred_mean_12"),
+  s_aent11  = tbl_row(fit("surprisal + attn_entropy_gpt2_pred_mean_11"), c("surprisal", "attn_entropy_gpt2_pred_mean_11")),
+  s_aent12  = tbl_row(fit("surprisal + attn_entropy_gpt2_pred_mean_12"), c("surprisal", "attn_entropy_gpt2_pred_mean_12")),
+  g_aent11  = tbl_row(fit("surprisalgpt2 + attn_entropy_gpt2_pred_mean_11"), c("surprisalgpt2", "attn_entropy_gpt2_pred_mean_11")),
+  g_aent12  = tbl_row(fit("surprisalgpt2 + attn_entropy_gpt2_pred_mean_12"), c("surprisalgpt2", "attn_entropy_gpt2_pred_mean_12")),
+  aent11_e5 = tbl_row(fit("attn_entropy_gpt2_pred_mean_11 + E_total_pred_mean_5"), c("attn_entropy_gpt2_pred_mean_11", "E_total_pred_mean_5")),
+  aent12_e6 = tbl_row(fit("attn_entropy_gpt2_pred_mean_12 + E_total_pred_mean_6"), c("attn_entropy_gpt2_pred_mean_12", "E_total_pred_mean_6")),
+  # GPT-2 attention entropy averaged over all layers (single layerless measure)
+  aentall    = tbl_row(fit("attn_entropy_gpt2_pred_mean_all"), "attn_entropy_gpt2_pred_mean_all"),
+  s_aentall  = tbl_row(fit("surprisal + attn_entropy_gpt2_pred_mean_all"), c("surprisal", "attn_entropy_gpt2_pred_mean_all")),
+  g_aentall  = tbl_row(fit("surprisalgpt2 + attn_entropy_gpt2_pred_mean_all"), c("surprisalgpt2", "attn_entropy_gpt2_pred_mean_all")),
+  aentall_e5 = tbl_row(fit("attn_entropy_gpt2_pred_mean_all + E_total_pred_mean_5"), c("attn_entropy_gpt2_pred_mean_all", "E_total_pred_mean_5")),
+  aentall_e6 = tbl_row(fit("attn_entropy_gpt2_pred_mean_all + E_total_pred_mean_6"), c("attn_entropy_gpt2_pred_mean_all", "E_total_pred_mean_6"))
+)
+
+# bundle the rows with the column-best log-likelihood and the covariates-only baseline,
+# then save so ucl_model_analysis_full.qmd can slot them into the NSC column of its table
+nsc_bundle <- list(rows    = nsc_rows,
+                   best_ll = max(vapply(nsc_rows, function(r) r$ll, numeric(1))),
+                   ll0     = as.numeric(logLik(nsc_m0)))
+saveRDS(nsc_bundle, here(paste0("nsc_table_rows", out_suffix, ".rds")))
+
+# quick human-readable view of what was saved
+data.frame(model  = names(nsc_rows),
+           sign   = vapply(nsc_rows, function(r) r$sign, character(1)),
+           logLik = round(vapply(nsc_rows, function(r) r$ll, numeric(1))),
+           row.names = NULL)
+```
+
+Delta-LogLik table (NSC)
+
+The chunk below writes a paste-ready LaTeX table recording, for each model, the
+effect sign and the delta-log-likelihood relative to the covariates-only
+baseline (`nsc_m0`). The column best is bolded. It is saved to
+`nsc_results_table_delta<suffix>.tex`.
+
+```{r}
+# format delta-log-likelihood (model - baseline) for LaTeX; bold the column best
+fmt_dll <- function(x, baseline, best = NULL) {
+  s <- formatC(round(x - baseline), format = "d", big.mark = "{,}")
+  if (!is.null(best) && isTRUE(all.equal(x, best))) paste0("\\mathbf{", s, "}") else s
+}
+# one data cell: "sign & $deltaLL$" relative to the covariates-only baseline
+fmt_cell_dll <- function(r, baseline, best) paste0(r$sign, " & $", fmt_dll(r$ll, baseline, best), "$")
+
+# rows in the same order as the merged results table in ucl_model_analysis_full.qmd
+row_defs <- list(
+  c("Surprisal", "surp"), c("Surprisal-GPT2", "gpt2"),
+  c("Energy (L5)", "e5"), c("Energy (L6)", "e6"),
+  c("Surprisal + Energy (L5)", "s_e5"), c("Surprisal + Energy (L6)", "s_e6"),
+  c("Surprisal-GPT-2 + Energy (L5)", "g_e5"), c("Surprisal-GPT-2 + Energy (L6)", "g_e6"),
+  c("Entropy (L5)", "ent5"), c("Entropy (L6)", "ent6"),
+  c("Surprisal + Entropy (L5)", "s_ent5"), c("Surprisal + Entropy (L6)", "s_ent6"),
+  c("Surprisal-GPT-2 + Entropy (L5)", "g_ent5"), c("Surprisal-GPT-2 + Entropy (L6)", "g_ent6"),
+  c("Entropy (L5) + Energy (L5)", "ent5_e5"), c("Entropy (L6) + Energy (L6)", "ent6_e6"),
+  c("Attn-Entropy-GPT2 (L11)", "aent11"), c("Attn-Entropy-GPT2 (L12)", "aent12"),
+  c("Surprisal + Attn-Entropy-GPT2 (L11)", "s_aent11"), c("Surprisal + Attn-Entropy-GPT2 (L12)", "s_aent12"),
+  c("Surprisal-GPT-2 + Attn-Entropy-GPT2 (L11)", "g_aent11"), c("Surprisal-GPT-2 + Attn-Entropy-GPT2 (L12)", "g_aent12"),
+  c("Attn-Entropy-GPT2 (L11) + Energy (L5)", "aent11_e5"), c("Attn-Entropy-GPT2 (L12) + Energy (L6)", "aent12_e6"),
+  c("Attn-Entropy-GPT2 (all layers)", "aentall"),
+  c("Surprisal + Attn-Entropy-GPT2 (all layers)", "s_aentall"),
+  c("Surprisal-GPT-2 + Attn-Entropy-GPT2 (all layers)", "g_aentall"),
+  c("Attn-Entropy-GPT2 (all layers) + Energy (L5)", "aentall_e5"),
+  c("Attn-Entropy-GPT2 (all layers) + Energy (L6)", "aentall_e6")
+)
+
+nsc_tab_delta <- c(
+  "\\begin{tabular}{lcr}",
+  "  \\hline",
+  "  \\textbf{Model with} & +/-/0? & $\\mathbf{\\Delta}$\\textbf{LL}\\\\",
+  "  & NSC & NSC\\\\",
+  "  \\hline",
+  vapply(row_defs, function(rd)
+    paste0("  ", rd[1], " & ",
+           fmt_cell_dll(nsc_rows[[rd[2]]], nsc_bundle$ll0, nsc_bundle$best_ll), " \\\\"),
+    character(1)),
+  "  \\hline",
+  "\\end{tabular}"
+)
+
+writeLines(nsc_tab_delta, here(paste0("nsc_results_table_delta", out_suffix, ".tex")))
+cat(nsc_tab_delta, sep = "\n")
 ```
 
